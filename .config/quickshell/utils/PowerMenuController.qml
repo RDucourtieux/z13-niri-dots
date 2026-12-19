@@ -13,6 +13,10 @@ FocusScope {
     property string livingAccent: ""
     property string cassiniSelBg: ""
 
+    // Wallpaper palette and image, resolved by PowerMenu.qml ({} / "" = skin defaults)
+    property var wallPalette: ({})
+    property string wallpaper: ""
+
     // Sizes (scaled to 75% of original elite standards)
     width: style === "cassini" ? 600 : 400
     height: style === "cassini" ? 315 : 300

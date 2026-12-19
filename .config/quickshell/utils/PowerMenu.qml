@@ -96,6 +96,32 @@ PanelWindow {
         }
     }
 
+    // Wallpaper palette (dark roles) that the shell writes for the lock screen
+    // through lock-colors.sh when "Use wallpaper colours" is on; {} otherwise.
+    // The light theme keeps the skin's own colours.
+    FileView {
+        id: paletteFile
+        path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state")
+              + "/quickshell/lock-colors.json"
+        blockLoading: true
+        printErrors: false
+    }
+    readonly property var wallPalette: {
+        if (!win.isDarkMode) return ({})
+        try { return JSON.parse(paletteFile.text() || "{}") } catch (e) { return ({}) }
+    }
+
+    // Current wallpaper, shown as the menu's header picture with the palette
+    property string wallpaper: ""
+    Process {
+        id: wallQuery
+        command: ["bash", "-c", "awww query 2>/dev/null | sed -n 's/.*image: //p' | head -1"]
+        running: true
+        stdout: StdioCollector {
+            onStreamFinished: win.wallpaper = text.trim()
+        }
+    }
+
     // Dim / click-to-dismiss backdrop
     Rectangle {
         anchors.fill: parent
@@ -113,6 +139,8 @@ PanelWindow {
         style: win.style
         livingAccent: win.livingAccent
         cassiniSelBg: win.cassiniSelBg
+        wallPalette: win.wallPalette
+        wallpaper: Object.keys(win.wallPalette).length > 0 ? win.wallpaper : ""
 
         // Round to avoid fractional blur; small slide that plays in and out
         x: Math.round((parent.width - width) / 2)

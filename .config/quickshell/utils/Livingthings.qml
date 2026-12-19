@@ -11,18 +11,28 @@ Item {
     property url imgDark: Qt.resolvedUrl("livingthings/dark.png")
     property url imgLight: Qt.resolvedUrl("livingthings/light.png")
 
+    // Wallpaper palette from PowerMenu.qml (lock-colors.json keys), {} = built-in colours
+    readonly property var wp: skin.ctrl.wallPalette || ({})
+    function wpc(key, fallback) { return wp[key] ? wp[key] : fallback }
+
     QtObject {
         id: theme
-        property color card: skin.isDarkMode ? "#172022" : "#EBE9DE"
-        property color tile: skin.isDarkMode ? "#232A2E" : "#E2DFD3"
-        property color tileHover: skin.isDarkMode ? "#2D353B" : "#D1CEC0"
-        property color text: skin.isDarkMode ? "#D3C6AA" : "#5C6A72"
-        // configurable via settings (falls back to the built-in default)
-        property color accent: skin.ctrl.livingAccent !== "" ? skin.ctrl.livingAccent
-                                                            : (skin.isDarkMode ? '#859866' : "#6c8453")
-        property color danger: skin.isDarkMode ? "#E67E80" : "#F85552"
-        property color activeText: skin.isDarkMode ? "#1e2326" : "#F2F0E5"
-        property url activeImg: skin.isDarkMode ? skin.imgDark : skin.imgLight
+        property color card: skin.wpc("surface", skin.isDarkMode ? "#172022" : "#EBE9DE")
+        property color tile: skin.wpc("item", skin.isDarkMode ? "#232A2E" : "#E2DFD3")
+        property color tileHover: skin.wp.item ? Qt.lighter(skin.wp.item, 1.3)
+                                               : (skin.isDarkMode ? "#2D353B" : "#D1CEC0")
+        property color text: skin.wpc("ink", skin.isDarkMode ? "#D3C6AA" : "#5C6A72")
+        // as in the rest of the shell, the wallpaper's colour wins while it sets the
+        // colours (the settings colour picker is hidden then), then the settings colour
+        property color accent: skin.wpc("accent", skin.ctrl.livingAccent !== "" ? skin.ctrl.livingAccent
+                                                  : (skin.isDarkMode ? '#859866' : "#6c8453"))
+        property color danger: skin.wpc("wrong", skin.isDarkMode ? "#E67E80" : "#F85552")
+        property color activeText: skin.wpc("onAccent", skin.isDarkMode ? "#1e2326" : "#F2F0E5")
+        property color border: skin.wp.accent ? Qt.rgba(accent.r, accent.g, accent.b, 0.5)
+                                              : (skin.isDarkMode ? '#d1a8c080' : '#435133')
+        // the current wallpaper when it sets the colours, otherwise the jellyfish
+        property url activeImg: skin.ctrl.wallpaper !== "" ? ("file://" + skin.ctrl.wallpaper)
+                              : (skin.isDarkMode ? skin.imgDark : skin.imgLight)
     }
 
     // Mask Shape
@@ -55,6 +65,7 @@ Item {
             height: 150
             anchors.top: parent.top
             source: theme.activeImg
+            sourceSize.width: 800   // a full-size wallpaper is far bigger than needed
             fillMode: Image.PreserveAspectCrop
             smooth: true
         }
@@ -234,7 +245,7 @@ Item {
         radius: bgMask.radius
         color: "transparent"
         border.width: 1
-        border.color: skin.isDarkMode ? '#d1a8c080' : '#435133'
+        border.color: theme.border
         antialiasing: true
         enabled: false
     }
