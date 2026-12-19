@@ -130,7 +130,7 @@ ls -l ~/.config | grep z13-niri-dots
 You should see five lines ending in `-> /home/<you>/z13-niri-dots/.config/...`.
 
 > [!NOTE]
-> `hypr` is linked even though this setup runs niri: the volume, brightness, media, screenshot and wallpaper scripts still live in `.config/hypr/scripts/`.
+> `hypr` is linked even though this setup runs niri: the volume, brightness, media, screenshot and wallpaper scripts, and the wallpapers, still live in `.config/hypr/`. It holds no Hyprland config.
 
 ### 5. Choose your keyboard layout
 

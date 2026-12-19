@@ -105,13 +105,16 @@ In short: install the packages, clone this repository, link five folders into `~
 | --- | --- |
 | `.config/niri/` | niri config (`config.kdl` and `cfg/*.kdl`) and the tablet scripts (rotation, gestures, light bar, idle) |
 | `.config/quickshell/` | the shell |
-| `.config/hypr/scripts/` | volume, brightness, media, screenshot and wallpaper scripts, still used on niri |
+| `.config/hypr/` | volume, brightness, media, screenshot and wallpaper scripts, and the wallpapers. The name comes from surface-dots; nothing in it is Hyprland config |
 | `.config/xkb/` | the `kyo` keyboard layout |
 | `z13/` | Z13 install scripts and system files (udev, logind, keyd, sleep hook), Google Calendar setup |
+| `.config/gtk-theme/` · `kvantum/` · `qt6ct/` · `color-schemes/` | Everforest themes for GTK, Qt and KDE apps: the ones the shell's theme switch selects |
 | `sddm/themes/surface/` | login theme matching the lock screen |
+| `cursor/` | Saturnian cursors (optional, see the install guide) |
+| `.source_codes/` | sources of the two helper binaries in `.config/quickshell/bin/` (`now_playing`, `papel`) |
 | `INSTALL.md` | the install guide |
 
-Other folders (`waybar`, `ags`, `firefox`, `kitty`, `spicetify`, `dunst`, `.config/hypr` apart from its scripts, the `pixel` and `stellarium` SDDM themes, `utilities/`…) come from surface-dots and aren't used by the niri session. Their documentation is in the [surface-dots README](https://github.com/snes19xx/surface-dots#readme).
+surface-dots also ships configs for Hyprland, Waybar, AGS, Firefox, Kitty, Spicetify and more. This repository leaves them out: they're in [surface-dots](https://github.com/snes19xx/surface-dots).
 
 ## Tests
 
