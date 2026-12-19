@@ -1,4 +1,16 @@
-# surface-dots for niri on the ROG Flow Z13
+<div align="center">
+
+# surface-dots · niri · ROG Flow Z13
+
+![last commit](https://img.shields.io/github/last-commit/RDucourtieux/z13-niri-dots?style=for-the-badge&color=87b08a&labelColor=1e2326)
+![license](https://img.shields.io/github/license/RDucourtieux/z13-niri-dots?style=for-the-badge&color=87b08a&labelColor=1e2326)
+![niri](https://img.shields.io/badge/WM-niri-87b08a?style=for-the-badge&labelColor=1e2326)
+![quickshell](https://img.shields.io/badge/shell-Quickshell-87b08a?style=for-the-badge&labelColor=1e2326)
+![device](https://img.shields.io/badge/device-ROG_Flow_Z13_%28GZ302%29-87b08a?style=for-the-badge&labelColor=1e2326)
+
+**[Install guide](INSTALL.md)** · **[Shortcuts](INSTALL.md#your-first-minutes)** · **[Troubleshooting](INSTALL.md#troubleshooting)** · **[Original surface-dots](https://github.com/snes19xx/surface-dots)**
+
+</div>
 
 A port of [surface-dots](https://github.com/snes19xx/surface-dots) by [@snes19xx](https://github.com/snes19xx) to the [niri](https://github.com/YaLTeR/niri) compositor on the **ASUS ROG Flow Z13 (2025, GZ302)**.
 
@@ -9,6 +21,15 @@ Tested on CachyOS (Arch), kernel 7.3, on a GZ302EA. On other Z13 models the niri
 ---
 
 ## niri on the ROG Flow Z13
+
+<details>
+<summary><strong>What this is / isn't</strong></summary>
+
+- Config files for niri and the Quickshell shell, plus small scripts that set up the Z13 hardware.
+- **Not** an automatic installer: you run each step yourself, and every script says what it writes.
+- **Not** a system setup: no drivers, no kernel. Your Arch-based system must already work.
+
+</details>
 
 ### What this fork adds
 
@@ -23,55 +44,25 @@ Tested on CachyOS (Arch), kernel 7.3, on a GZ302EA. On other Z13 models the niri
 
 ### Install
 
+New to dotfiles? Follow the **[step-by-step guide](INSTALL.md)**: it explains every command, how to back up your current config and how to uninstall.
+
+In short: install the packages, clone this repository, link five folders into `~/.config`, pick your keyboard layout, run the Z13 scripts you want, then log into the **Niri** session.
+
 > [!WARNING]
-> Read the scripts before running them. The `z13/install-*.sh` scripts use sudo and write to `/etc` (see the table below). The niri config comments and the `z13/` scripts are in French.
+> The `z13/install-*.sh` scripts use sudo and write to `/etc`. Each one is short: read it before running it. The niri config comments and the `z13/` scripts are in French.
 
-**1. Dependencies** (Arch)
+### What runs what
 
-```bash
-sudo pacman -S --needed niri
-./z13/install-deps.sh   # shell dependencies (pacman + one AUR font through paru)
-./z13/fonts.sh          # the Google fonts the shell uses, without the 2 GB ttf-google-fonts-git
-```
-
-You also need: `asusctl` (asusd), `power-profiles-daemon`, `iio-sensor-proxy`, `wvkbd` and `keyd`. Optional: `fprintd` (fingerprint unlock), `vdirsyncer` and `khal` (calendar).
-
-**2. Link the configs**
-
-Back up your own `~/.config/{niri,quickshell,hypr,rofi,xkb}` first, then:
-
-```bash
-git clone <this repository> ~/dotfiles
-for d in niri quickshell hypr rofi xkb; do ln -s ~/dotfiles/.config/$d ~/.config/$d; done
-```
-
-`hypr` is needed even on niri: the volume, brightness, media, screenshot and wallpaper scripts still live in `.config/hypr/scripts/`.
-
-**3. Z13 hardware**
-
-Each script is independent, so pick the ones you want:
-
-| Script | What it does | Writes |
-| --- | --- | --- |
-| `z13/install-gestures.sh` | python-evdev and access to the touchscreen for the gestures | `/etc/udev/rules.d/70-z13-touchscreen.rules` |
-| `z13/install-lightbar.sh` | lets the session drive the light bar | `/etc/udev/rules.d/70-z13-lightbar.rules` |
-| `z13/install-panel-power.sh` | lets eco mode set the panel's ABM | `/etc/udev/rules.d/70-z13-panel-power.rules` |
-| `z13/install-power-key.sh` | logind handles the power key: when niri did, the press that wakes the Z13 suspended it again | `/etc/systemd/logind.conf.d/z13-power-key.conf` |
-| `z13/install-lid-holdoff.sh` | goes back to sleep 5 s (not 30 s) after a wake with the lid closed | `/etc/systemd/logind.conf.d/z13-lid-holdoff.conf` |
-| `z13/install-calendar.sh` | Google Calendar sync (follow `z13/calendar/GUIDE.md` first) | your home only |
-
-Two files have no script yet. Copy them by hand:
-
-```bash
-# Copilot key -> right Super (used by the xkb layout below). Replaces any existing /etc/keyd/default.conf.
-sudo install -Dm644 z13/etc/keyd/default.conf /etc/keyd/default.conf && sudo systemctl enable --now keyd
-# Wakes the right speaker amp when it fails to resume
-sudo install -Dm755 z13/etc/systemd/system-sleep/z13-cs35l41-fix /usr/lib/systemd/system-sleep/z13-cs35l41-fix
-```
-
-**4. Log in**
-
-Pick the **Niri** session in your display manager. For the matching login screen, run `sudo ./sddm/install-surface.sh` (it makes `surface` the current SDDM theme).
+| Software | Role |
+| --- | --- |
+| [niri](https://github.com/YaLTeR/niri) | the compositor: scrollable columns of windows |
+| [Quickshell](https://quickshell.org) | bar, launcher, hub, notifications, lock screen, settings |
+| awww · matugen | wallpaper, and colours picked from it |
+| swayidle | dims, locks and suspends when idle |
+| cliphist | clipboard history |
+| wvkbd · iio-sensor-proxy | on-screen keyboard and auto-rotation in tablet mode |
+| asusd (asusctl) · keyd | keyboard backlight colour, Copilot key |
+| vdirsyncer · khal | Google Calendar sync (optional) |
 
 ### Things you will want to change
 
