@@ -95,17 +95,17 @@ Item {
                     }
                 }
                 SDivider {}
+                // Hidden while the wallpaper sets the colors: it overrides all three
                 ColumnLayout {
                     Layout.fillWidth: true; spacing: 6
+                    visible: !root.wpControl
                     CPicker {
-                        Layout.fillWidth: true; label: "Accent color"; help: "Color of active buttons and hub titles. Greyed out when colors come from the wallpaper."
-                        enabled: !root.wpControl; opacity: root.wpControl ? 0.4 : 1
+                        Layout.fillWidth: true; label: "Accent color"; help: "Color of active buttons and hub titles."
                         currentHex: root.theme ? root.flatHex(root.theme.accentTarget, root.theme.bgMainTarget) : "#759b61"
                         onPicked: (hex) => Lib.Configuration.setCustomAccent(!root.theme || root.theme.isDarkMode, hex)
                     }
                     CPicker {
                         Layout.fillWidth: true; label: "Hub background"; help: "Background color of the hub cards."
-                        enabled: !root.wpControl; opacity: root.wpControl ? 0.4 : 1
                         currentHex: root.theme ? root.hex6(root.theme.bgMainTarget) : "#141719"
                         onPicked: (hex) => Lib.Configuration.setCustomBg(!root.theme || root.theme.isDarkMode, hex)
                     }
@@ -117,7 +117,8 @@ Item {
                 }
                 Text {
                     visible: root.wpControl
-                    text: "Wallpaper colors are in control"
+                    text: "Colors come from the wallpaper. Turn off \"Colors from wallpaper\" below to pick your own."
+                    wrapMode: Text.WordWrap
                     font.family: root.theme ? root.theme.textFont : ""; font.pixelSize: 12
                     color: root.theme ? root.theme.textSecondary : "#888"; opacity: 0.7
                     Layout.fillWidth: true
@@ -125,6 +126,7 @@ Item {
                 RowLayout {
                     Layout.fillWidth: true; spacing: 8
                     SBtn { label: "Default colors"; help: "Restore the three original colors."
+                        visible: !root.wpControl
                         onTriggered: { Lib.Configuration.useCustomAccent=false; Lib.Configuration.useCustomBg=false; Lib.Configuration.taskbarAccent="#759b61"; Lib.Configuration.save() }
                     }
                     Item { Layout.fillWidth: true }
