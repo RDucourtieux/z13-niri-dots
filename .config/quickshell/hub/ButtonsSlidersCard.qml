@@ -1,0 +1,236 @@
+import QtQuick
+import QtQuick.Layouts
+import Quickshell
+import Quickshell.Io
+import "../lib" as Lib
+import "../theme.js" as Theme
+
+Lib.Card {
+  id: root
+  signal closeRequested()
+  signal batteryToggleRequested()
+  signal wifiRequested()
+  signal bluetoothRequested()
+  signal soundRequested()
+  property bool active: true
+  readonly property bool dnd: Lib.Notifs.dnd
+  
+
+  // --------------------------------------------------------------------------------------------------------------
+  Lib.CommandPoll {
+    id: wifiOn;
+    running: root.active && root.visible; interval: 2500
+    command: Lib.Shell.sh("nmcli -t -f WIFI g 2>/dev/null | head -n1 || true")
+    parse: function(o) { return String(o).trim() === "enabled" }
+  }
+
+  Lib.CommandPoll {
+    id: wifiSSID;
+    running: root.active && root.visible; interval: 5000
+    command: Lib.Shell.sh("nmcli -t -f ACTIVE,SSID dev wifi 2>/dev/null | awk -F: '$1==\"yes\"{print $2; exit}' || true")
+    parse: function(o) { var s = String(o).trim() ||
+    "WiFi"; return s.length > 9 ? s.slice(0, 9) : s }
+  }
+
+  function toggleWifi() { Lib.Shell.det("nmcli radio wifi " + (!Boolean(wifiOn.value) ? "on" : "off")) }
+  // --------------------------------------------------------------------------------------------------------------
+  // BLUETOOTH 
+  property bool _optBt: false       
+  property bool _toggling: false    
+  Timer { id: optTimer; interval: 3500; onTriggered: root._toggling = false }
+
+  // BT ON
+  Lib.CommandPoll {
+    id: btOn;
+    running: root.active && root.visible; interval: 3000
+    command: Lib.Shell.sh("rfkill list bluetooth")
+    parse: function(o) { return String(o).includes("Soft blocked: no") }
+    onUpdated: if (!root._toggling) root._optBt = value 
+  }
+
+  // BT Device ID, from the default sink when it is a bluez one
+  QtObject {
+    id: btDev
+    readonly property string value: {
+      var d = Lib.Audio.bluetoothName
+      if (d.length > 0) return d.length > 9 ? d.slice(0, 9) : d
+      // Fallback: Use the strict btOn value.
+      return btOn.value ? "On" : "Off"
+    }
+  }
+  
+  // BT on/off
+  function toggleBt() { 
+      root._toggling = true;
+      root._optBt = !btOn.value;
+      optTimer.restart();
+      // 'rfkill unblock' forces the kernel to wake it up.
+      Lib.Shell.det("rfkill " + (root._optBt ? "unblock" : "block") + " bluetooth") 
+  }
+  // --------------------------------------------------------------------------------------------------------------
+  // Volume
+  // Hold-off so the slider stays put until pipewire echoes the new value
+  Timer { id: volHold; interval: 300 }
+  Binding {
+    target: volS; property: "value"
+    value: Math.round(Lib.Audio.volume * 100)
+    // Volume reads 0 mid sink switch
+    when: !volS.pressed && !volHold.running && Lib.Audio.ready
+  }
+  // --------------------------------------------------------------------------------------------------------------
+  // Brightness
+  Timer { id: briHold; interval: 300 }
+  Binding {
+    target: briS; property: "value"
+    value: Lib.Brightness.available ? Lib.Brightness.percent : 50
+    when: !briS.pressed && !briHold.running
+  }
+  // --------------------------------------------------------------------------------------------------------------
+  // Power profile: Lib.PowerProfile follows power-profiles-daemon live,
+  // names as in the Z13 panel (lib/PowerProfiles.js)
+  function getPerfColor() {
+    var p = Lib.PowerProfile.profile
+    if (p === "balanced") return root.theme ? root.theme.accent : Theme.accent
+    return (p === "performance")
+        ? (root.theme ? root.theme.accentRed : Theme.accentRed)
+        : (root.theme ? root.theme.textPrimary : Theme.fgMain)
+  }
+
+  // --------------------------------------------------------------------------------------------------------------
+  // DND
+  function toggleDnd() { Lib.Notifs.dnd = !Lib.Notifs.dnd }
+
+  // -------------------------------------------------------------------
+  // UI LAYOUT
+  // -------------------------------------------------------------------
+  RowLayout {
+    anchors.fill: parent
+    anchors.margins: 12
+    spacing: 12
+
+    // LEFT: Column of 5 Buttons
+    ColumnLayout {
+      Layout.fillHeight: true
+      Layout.preferredWidth: 1 
+      spacing: 8 
+
+      component FitButton: Lib.ExpressiveButton {
+          Layout.fillWidth: true
+          Layout.fillHeight: true
+          theme: root.theme
+      }
+
+      // 1. Wifi
+      FitButton {
+        icon: wifiOn.value ?
+        "wifi_connected.svg" : "wifi_off.svg"
+        label: String(wifiSSID.value || "WiFi")
+        active: Boolean(wifiOn.value)
+        onClicked: toggleWifi()
+        onRightClicked: root.wifiRequested()
+      }
+
+      // 2. Bluetooth 
+      FitButton {
+        property bool showActive: root._toggling ? root._optBt : Boolean(btOn.value)
+        
+        icon: !showActive ?
+        "bt_off.svg" : (String(btDev.value) !== "On" ? "bt_connected.svg" : "bt_on.svg")
+        
+        label: root._toggling ? 
+            (root._optBt ? "On" : "Off") : 
+            String(btDev.value || "Off")
+            
+        active: showActive
+        
+        onClicked: toggleBt()
+        onRightClicked: root.bluetoothRequested()
+      }
+
+      // 3. Performance
+      FitButton {
+        icon: Lib.PowerProfile.icon
+        label: Lib.PowerProfile.label
+        active: Lib.PowerProfile.profile === "performance"
+        customIconColor: root.getPerfColor()
+        hasCustomColor: true
+        onClicked: Lib.PowerProfile.cycle()
+        onRightClicked: root.batteryToggleRequested()
+      }
+
+      // 3b. Mode éco (lib/EcoMode.qml) : 60 Hz, clavier éteint, luminosité, power-saver
+      FitButton {
+        icon: "eco.svg"
+        label: Lib.EcoMode.on ? "Éco on" : "Éco"
+        active: Lib.EcoMode.on
+        onClicked: Lib.EcoMode.toggle()
+      }
+
+  
+      // 4. DND
+      FitButton {
+        icon: root.dnd ?
+        "silent.svg" : "notify.svg"
+        label: root.dnd ?
+        "Silent" : "Notify"
+        active: root.dnd
+        onClicked: toggleDnd()
+      }
+    }
+
+    // RIGHT: Sliders
+    RowLayout {
+        Layout.fillHeight: true
+        Layout.preferredWidth: 1
+        spacing: 12
+
+        // Brightness
+        Item {
+            Layout.fillHeight: true; Layout.fillWidth: true
+            Lib.ExpressiveSlider {
+                id: briS
+                width: parent.height;
+                height: parent.width
+                anchors.centerIn: parent;
+                rotation: -90
+                theme: root.theme
+                icon: { if (value < 40) return "bness_less40.svg";
+                if (value < 75) return "bness_40to75.svg"; return "bnessmax.svg" }
+                from: 1;
+                to: 100; value: 50
+                accentColor: (root.theme && !root.theme.isDarkMode) ?
+                root.theme.accentSlider : "#83C092"
+                onPressedChanged: briHold.restart()
+                onUserChanged: { briHold.restart(); Lib.Brightness.set(value) }
+            }
+        }
+
+        // Volume
+        Item {
+            Layout.fillHeight: true;
+            Layout.fillWidth: true
+            Lib.ExpressiveSlider {
+                id: volS
+                width: parent.height;
+                height: parent.width
+                anchors.centerIn: parent;
+                rotation: -90
+                theme: root.theme
+                icon: { if (value === 0) return "mute.svg";
+                if (Lib.Audio.bluetoothName !== "") return "vol_headphones.svg"; return (value > 50) ? "vol_50p.svg" : "vol_50m.svg" }
+                from: 0;
+                to: 100; value: 0
+                accentColor: (root.theme && !root.theme.isDarkMode) ?
+                root.theme.accentSlider : "#83C092"
+                onPressedChanged: volHold.restart()
+                onUserChanged: { volHold.restart(); Lib.Audio.setVolume(value / 100) }
+            } 
+            // Right click picks the output and microphone, like the wifi / bt buttons
+            TapHandler {
+                acceptedButtons: Qt.RightButton
+                onTapped: root.soundRequested()
+            }
+        }
+    }
+  }
+}

@@ -1,0 +1,16 @@
+// ────────────── Output Configuration ──────────────
+// You can run `niri msg outputs` to get the correct name for your displays.
+// You will have to remove "/-" and edit it before it takes effect.
+// https://github.com/YaLTeR/niri/wiki/Configuration:-Outputs
+
+/- output "DP-1" {
+    mode "2560x1440@359.979" // Set resolution and refresh rate
+    scale 1 // No scaling (use 2 for HiDPI)
+}
+
+// Écran interne du Z13
+output "eDP-1" {
+    mode "2560x1600@180.000"
+    scale 1.5
+    variable-refresh-rate on-demand=true // VRR uniquement pour les fenêtres qui le demandent (règles dans rules.kdl)
+}

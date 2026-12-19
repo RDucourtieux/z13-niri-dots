@@ -1,0 +1,44 @@
+// ────────────── Input Configuration ──────────────
+// https://github.com/YaLTeR/niri/wiki/Configuration:-Input
+
+input {
+    // Bouton power géré par logind (veille), pas par niri : niri recevait l'appui
+    // qui réveille le Z13 après le réveil et remettait la machine en veille en
+    // boucle. Voir z13/etc/systemd/logind.conf.d/z13-power-key.conf.
+    disable-power-key-handling
+
+    keyboard {
+        xkb {
+            //If you want to overwrite your keyboard layout,
+            // uncomment the line below and change the layout accordingly.
+            layout "kyo" // US + accents : AltGr = aigu, Copilot = grave, les deux = circonflexe (~/.config/xkb/symbols/kyo)
+        }
+        numlock // Enable numlock on startup
+    }
+
+    touchpad {
+        tap // Enable tap-to-click
+        natural-scroll // Enable natural (macOS-style) scrolling
+        scroll-factor 0.3 // Défilement moins sensible (1.0 = défaut)
+        click-method "button-areas" // Bas droite = clic droit, bas milieu = clic milieu (tap 2 doigts = clic droit)
+        dwt // Désactive le pavé pendant la frappe
+    }
+
+    mouse {
+        // If you want to disable Mouse Acceleration,
+        // uncomment the lines below.
+        //accel-profile "flat"
+        //accel-speed 0.0
+    }
+
+    touch {
+        map-to-output "eDP-1" // Écran tactile calé sur l'écran interne (suit la rotation)
+    }
+
+    tablet {
+        map-to-output "eDP-1" // Stylet calé sur l'écran interne (suit la rotation)
+    }
+
+    // focus-follows-mouse // Désactivé : le focus suit le clic, plus pratique au tactile
+    workspace-auto-back-and-forth // Enable workspace back & forth switching
+}

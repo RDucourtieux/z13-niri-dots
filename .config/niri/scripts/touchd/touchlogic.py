@@ -1,0 +1,242 @@
+"""Gesture logic of touchd, without any hardware access (tested by tests/test_touchlogic.py).
+
+The real touchscreen is grabbed by touchd; every frame (events up to SYN_REPORT) goes
+through Engine.frame():
+  * 1-2 fingers  -> forwarded to the virtual touchscreen (apps: scroll, zoom, tap...).
+                   New touches are held back HOLD seconds, so the first fingers of a
+                   3-finger gesture never reach the app as a tap.
+  * 3-4 fingers  -> never reach apps; once they have moved START_MM they drive a
+                   virtual touchpad, so niri runs its own touchpad gestures (the view
+                   follows the fingers). A lift or extra finger ends the gesture.
+  * 1-finger swipe from a screen edge -> action "bottom" / "right" / "top" / "left"
+                   (still forwarded to the app, like lisgd did).
+Positions handed to out.touchpad() are in mm, in screen (rotated) orientation.
+"""
+
+EV_SYN, EV_KEY, EV_ABS = 0, 1, 3
+SYN_REPORT = 0
+BTN_TOUCH = 330
+ABS_MT_SLOT, ABS_MT_POSITION_X, ABS_MT_POSITION_Y, ABS_MT_TRACKING_ID = 47, 53, 54, 57
+
+HOLD = 0.05           # s a new touch is held back, waiting for more fingers
+START_MM = 6.0        # travel before a 3/4-finger gesture starts (also: no tap -> no middle click)
+EDGE_MM = 8.0         # width of the edge zones
+EDGE_SWIPE_MM = 15.0  # minimum travel of an edge swipe
+PAD_MM = (200.0, 140.0)  # virtual touchpad size; fingers start around its centre
+# Horizontal 3-finger swipes are scaled by follow_scale() so the view moves with the
+# finger. Measured on the Z13 (2026-12-18), with this virtual touchpad: 6 mm of pad
+# travel moved niri's view 90 logical px of a 1707 px wide screen, whatever the speed
+# -> ~114 mm of pad per screen width (niri's own 1200-unit constant predicted ~30 mm).
+PAD_MM_PER_VIEW_WIDTH = 1707 / 15
+
+
+def follow_scale(view_width_mm):
+    return PAD_MM_PER_VIEW_WIDTH / view_width_mm
+
+IDLE, HOLDING, PASS, GESTURE, DRAIN = range(5)
+
+
+def to_view(dx, dy, transform):
+    """Panel vector -> vector as seen on the rotated screen (niri transform names)."""
+    if transform == "_90":
+        return (-dy, dx)
+    if transform == "_180":
+        return (-dx, -dy)
+    if transform == "_270":
+        return (dy, -dx)
+    return (dx, dy)
+
+
+class Engine:
+    def __init__(self, out, size, res, transform=lambda: "Normal"):
+        """out: touchscreen(events), touchpad(fingers mm | []), action(edge)
+        size: raw (max_x, max_y); res: raw units per mm (x, y); transform(): niri transform."""
+        self.out, self.res, self.transform = out, res, transform
+        self.panel = (size[0] / res[0], size[1] / res[1])  # mm
+        self.slot = 0
+        self.ids = {}   # slot -> tracking id
+        self.pos = {}   # slot -> [x, y] raw
+        self.state = IDLE
+        self.buf, self.buf_slot, self.until = [], 0, None
+        self.sess_max, self.sess_start, self.last1 = 0, None, None
+        self.g = None
+
+    # ---------- geometry ----------
+    def _mm(self, p):
+        return (p[0] / self.res[0], p[1] / self.res[1])
+
+    def _view_point(self, p):
+        """Raw point -> (x, y) mm on the rotated screen, and the screen size."""
+        x, y = self._mm(p)
+        w, h = self.panel
+        t = self.transform()
+        if t == "_90":
+            return (h - y, x), (h, w)
+        if t == "_180":
+            return (w - x, h - y), (w, h)
+        if t == "_270":
+            return (y, w - x), (h, w)
+        return (x, y), (w, h)
+
+    def _centroid(self, slots):
+        xs = [self.pos[s][0] for s in slots]
+        ys = [self.pos[s][1] for s in slots]
+        return (sum(xs) / len(xs), sum(ys) / len(ys))
+
+    # ---------- public ----------
+    def deadline(self):
+        return self.until if self.state == HOLDING else None
+
+    def tick(self, t):
+        if self.state == HOLDING and t >= self.until:
+            self._flush()
+            self.state = PASS
+
+    def frame(self, t, events):
+        self.tick(t)
+        before_slot, before = self.slot, set(self.ids)
+        self._apply(events)
+        n = len(self.ids)
+        if n:
+            self.sess_max = max(self.sess_max, n)
+        if n == 1:
+            self.last1 = self.pos[next(iter(self.ids))][:]
+
+        if self.state == IDLE:
+            if n == 0:
+                self._forward(events, before_slot)
+            elif n >= 3:
+                self._start_gesture()
+            else:
+                self.sess_max, self.sess_start = n, self.last1[:] if n == 1 else None
+                self.state, self.buf, self.buf_slot, self.until = HOLDING, [events], before_slot, t + HOLD
+        elif self.state == HOLDING:
+            if n >= 3:
+                self.buf = []
+                self._start_gesture()
+            else:
+                self.buf.append(events)
+                if n == 0:
+                    self._flush()
+                    self._session_end()
+        elif self.state == PASS:
+            if n >= 3:
+                self._release(before)
+                self._start_gesture()
+            else:
+                self._forward(events, before_slot)
+                if n == 0:
+                    self._session_end()
+        elif self.state == GESTURE:
+            self._gesture(n)
+        elif self.state == DRAIN and n == 0:
+            self.state = IDLE
+
+    # ---------- internals ----------
+    def _apply(self, events):
+        for (typ, code, val) in events:
+            if typ != EV_ABS:
+                continue
+            if code == ABS_MT_SLOT:
+                self.slot = val
+            elif code == ABS_MT_TRACKING_ID:
+                if val < 0:
+                    self.ids.pop(self.slot, None)
+                    self.pos.pop(self.slot, None)
+                else:
+                    self.ids[self.slot] = val
+                    self.pos.setdefault(self.slot, [0, 0])
+            elif code in (ABS_MT_POSITION_X, ABS_MT_POSITION_Y) and self.slot in self.ids:
+                self.pos[self.slot][code - ABS_MT_POSITION_X] = val
+
+    def _forward(self, events, slot):
+        self.out.touchscreen([(EV_ABS, ABS_MT_SLOT, slot)] + list(events))
+
+    def _flush(self):
+        if self.buf:
+            self._forward([e for f in self.buf for e in f], self.buf_slot)
+        self.buf, self.until = [], None
+
+    def _release(self, slots):
+        """Lift the touches the apps have already seen."""
+        ev = []
+        for s in sorted(slots):
+            ev += [(EV_ABS, ABS_MT_SLOT, s), (EV_ABS, ABS_MT_TRACKING_ID, -1)]
+        ev += [(EV_KEY, BTN_TOUCH, 0), (EV_SYN, SYN_REPORT, 0)]
+        self.out.touchscreen(ev)
+
+    def _session_end(self):
+        self.state = IDLE
+        if self.sess_max == 1 and self.sess_start and self.last1:
+            edge = self._edge(self.sess_start, self.last1)
+            if edge:
+                self.out.action(edge)
+        self.sess_max, self.sess_start, self.last1 = 0, None, None
+
+    def _edge(self, start, end):
+        (x0, y0), (vw, vh) = self._view_point(start)
+        (x1, y1), _ = self._view_point(end)
+        dx, dy = x1 - x0, y1 - y0
+        if y0 >= vh - EDGE_MM and -dy >= EDGE_SWIPE_MM and abs(dx) < -dy:
+            return "bottom"
+        if x0 >= vw - EDGE_MM and -dx >= EDGE_SWIPE_MM and abs(dy) < -dx:
+            return "right"
+        if y0 <= EDGE_MM and dy >= EDGE_SWIPE_MM and abs(dx) < dy:
+            return "top"
+        if x0 <= EDGE_MM and dx >= EDGE_SWIPE_MM and abs(dy) < dx:
+            return "left"
+        return None
+
+    def _start_gesture(self):
+        self.state = GESTURE
+        self.sess_max, self.sess_start, self.last1 = 0, None, None
+        slots = sorted(self.ids)
+        self.g = {"slots": slots, "c0": self._centroid(slots), "started": False}
+
+    def _fingers(self, slots, moved=True):
+        """Touchpad finger positions (mm, screen orientation) around the pad centre:
+        each finger keeps its real spacing, the swipe itself is scaled by g["scale"]."""
+        g, t = self.g, self.transform()
+        c = self._centroid(slots)
+        mx, my = to_view(*self._mm((c[0] - g["c0"][0], c[1] - g["c0"][1])), t)
+        k = g["scale"] if moved else 0.0
+        cx, cy = PAD_MM[0] / 2 + k * mx, PAD_MM[1] / 2 + k * my
+        res = []
+        for s in slots:
+            sx, sy = to_view(*self._mm((self.pos[s][0] - c[0], self.pos[s][1] - c[1])), t)
+            res.append((cx + sx, cy + sy))
+        return res
+
+    def _gesture(self, n):
+        g = self.g
+        if n == 0:
+            if g["started"]:
+                self.out.touchpad([])
+            self.state = IDLE
+            return
+        if not g["started"]:
+            if n > len(g["slots"]):          # 4th finger landing a little late
+                g["slots"] = sorted(self.ids)
+                g["c0"] = self._centroid(g["slots"])
+                return
+            if n < len(g["slots"]):          # a finger left before anything happened
+                self.state = DRAIN
+                return
+            c = self._centroid(g["slots"])
+            dx, dy = self._mm((c[0] - g["c0"][0], c[1] - g["c0"][1]))
+            if (dx * dx + dy * dy) ** 0.5 < START_MM:
+                return
+            # direction decided here; a horizontal 3-finger swipe follows the finger
+            vx, vy = to_view(dx, dy, self.transform())
+            horizontal = abs(vx) > abs(vy)
+            g["scale"] = follow_scale(self._view_point((0, 0))[1][0]) if horizontal and n == 3 else 1.0
+            # fingers down where the swipe started, then where they are now
+            self.out.touchpad(self._fingers(g["slots"], moved=False))
+            self.out.touchpad(self._fingers(g["slots"]))
+            g["started"] = True
+            return
+        if n != len(g["slots"]) or set(self.ids) != set(g["slots"]):
+            self.out.touchpad([])
+            self.state = DRAIN
+            return
+        self.out.touchpad(self._fingers(g["slots"]))

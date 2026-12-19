@@ -1,0 +1,7 @@
+[Unit]
+Description=Google calendar sync (vdirsyncer, through calendar_helper.py)
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 %h/.config/quickshell/utils/calendar_helper.py sync

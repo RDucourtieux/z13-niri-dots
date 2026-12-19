@@ -1,0 +1,3 @@
+# Z13 (GZ302) chassis window light, ASUS Aura 0b05:18c6: the logged-in user may
+# write to it, for ~/.config/niri/scripts/lightbar.py (follows the keyboard).
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0b05", ATTRS{idProduct}=="18c6", TAG+="uaccess"

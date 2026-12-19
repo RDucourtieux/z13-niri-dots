@@ -1,0 +1,11 @@
+// ────────────── Workspaces ──────────────
+// https://github.com/YaLTeR/niri/wiki/Configuration:-Named-Workspaces
+// Espaces fixes 1 à 6 : ils existent toujours, même vides,
+// pour que Mod+1…6 ouvre bien l'espace correspondant.
+
+workspace "1"
+workspace "2"
+workspace "3"
+workspace "4"
+workspace "5"
+workspace "6"

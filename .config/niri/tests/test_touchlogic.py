@@ -1,0 +1,228 @@
+"""Tests for scripts/touchd/touchlogic.py. Run: python3 -m unittest discover -s tests"""
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts", "touchd"))
+import touchlogic as T  # noqa: E402
+
+RES = (12, 11)            # Z13 touchscreen units/mm
+SIZE = (3408, 2064)       # raw range
+
+
+def mm(x, y):
+    return (round(x * RES[0]), round(y * RES[1]))
+
+
+def down(slot, tid, x, y):
+    rx, ry = mm(x, y)
+    return [(T.EV_ABS, T.ABS_MT_SLOT, slot), (T.EV_ABS, T.ABS_MT_TRACKING_ID, tid),
+            (T.EV_ABS, T.ABS_MT_POSITION_X, rx), (T.EV_ABS, T.ABS_MT_POSITION_Y, ry)]
+
+
+def move(slot, x, y):
+    rx, ry = mm(x, y)
+    return [(T.EV_ABS, T.ABS_MT_SLOT, slot), (T.EV_ABS, T.ABS_MT_POSITION_X, rx),
+            (T.EV_ABS, T.ABS_MT_POSITION_Y, ry)]
+
+
+def up(slot):
+    return [(T.EV_ABS, T.ABS_MT_SLOT, slot), (T.EV_ABS, T.ABS_MT_TRACKING_ID, -1)]
+
+
+def frame(*parts, touch=None):
+    ev = [e for p in parts for e in p]
+    if touch is not None:
+        ev.append((T.EV_KEY, T.BTN_TOUCH, touch))
+    return ev + [(T.EV_SYN, T.SYN_REPORT, 0)]
+
+
+class Out:
+    def __init__(self):
+        self.ts, self.tp, self.actions = [], [], []
+
+    def touchscreen(self, events):
+        self.ts.extend(events)
+
+    def touchpad(self, fingers):
+        self.tp.append(fingers)
+
+    def action(self, name):
+        self.actions.append(name)
+
+
+def engine(transform="Normal"):
+    out = Out()
+    return T.Engine(out, size=SIZE, res=RES, transform=lambda: transform), out
+
+
+def follow(view_width_mm):
+    """Touchpad mm per screen mm so niri's view moves with the finger.
+    Measured on the Z13 (2026-12-18): 6 mm of virtual touchpad moved the view
+    90 logical px of a 1707 px wide screen -> 1707/15 mm of pad per screen width."""
+    return (1707 / 15) / view_width_mm
+
+
+def tracking_ids(events):
+    return [v for (t, c, v) in events if t == T.EV_ABS and c == T.ABS_MT_TRACKING_ID]
+
+
+class Forwarding(unittest.TestCase):
+    def test_tap_is_forwarded_after_lift(self):
+        e, out = engine()
+        e.frame(0.00, frame(down(0, 5, 100, 100), touch=1))
+        self.assertEqual(out.ts, [])                       # held back for now
+        e.frame(0.03, frame(up(0), touch=0))
+        self.assertEqual(tracking_ids(out.ts), [5, -1])
+        self.assertEqual(out.tp, [])
+
+    def test_held_touch_is_flushed_after_hold_time(self):
+        e, out = engine()
+        e.frame(0.00, frame(down(0, 5, 100, 100), touch=1))
+        self.assertAlmostEqual(e.deadline(), T.HOLD)
+        e.tick(0.06)
+        self.assertEqual(tracking_ids(out.ts), [5])
+        e.frame(0.07, frame(move(0, 110, 100)))
+        self.assertIn((T.EV_ABS, T.ABS_MT_POSITION_X, 110 * 12), out.ts)
+        self.assertIsNone(e.deadline())
+
+    def test_two_finger_scroll_reaches_apps(self):
+        e, out = engine()
+        e.frame(0.00, frame(down(0, 1, 100, 80), down(1, 2, 120, 80), touch=1))
+        e.tick(0.06)
+        e.frame(0.07, frame(move(0, 100, 90), move(1, 120, 90)))
+        self.assertEqual(tracking_ids(out.ts), [1, 2])
+        self.assertEqual(out.tp, [])
+
+
+class Gestures(unittest.TestCase):
+    def three_down(self, e):
+        e.frame(0.00, frame(down(0, 1, 100, 80), touch=1))
+        e.frame(0.01, frame(down(1, 2, 120, 80)))
+        e.frame(0.02, frame(down(2, 3, 140, 80)))
+
+    def test_three_fingers_never_reach_apps(self):
+        e, out = engine()
+        self.three_down(e)
+        e.frame(0.05, frame(move(0, 80, 80), move(1, 100, 80), move(2, 120, 80)))
+        e.frame(0.08, frame(up(0), up(1), up(2), touch=0))
+        self.assertEqual(out.ts, [])
+        self.assertEqual(len(out.tp[0]), 3)                # fingers down where they started
+        dx = out.tp[1][0][0] - out.tp[0][0][0]
+        self.assertAlmostEqual(dx, -20 * follow(284), delta=0.05)  # moved left, at finger speed
+        self.assertEqual(out.tp[-1], [])                   # and lifted
+
+    def test_horizontal_swipe_keeps_finger_spacing(self):
+        e, out = engine()
+        self.three_down(e)
+        e.frame(0.05, frame(move(0, 60, 82), move(1, 80, 82), move(2, 100, 82)))
+        xs = [x for (x, _) in out.tp[1]]
+        self.assertAlmostEqual(xs[1] - xs[0], 20, delta=0.2)   # fingers stay 2 cm apart
+        dy = out.tp[1][0][1] - out.tp[0][0][1]
+        self.assertAlmostEqual(dy, 2 * follow(284), delta=0.05)  # drift scaled like the swipe
+
+    def test_vertical_swipe_is_not_slowed(self):
+        e, out = engine()
+        self.three_down(e)
+        e.frame(0.05, frame(move(0, 100, 100), move(1, 120, 100), move(2, 140, 100)))
+        dy = out.tp[1][0][1] - out.tp[0][0][1]
+        self.assertAlmostEqual(dy, 20, delta=0.2)
+
+    def test_four_finger_swipe_is_not_slowed(self):
+        e, out = engine()
+        self.three_down(e)
+        e.frame(0.03, frame(down(3, 4, 160, 80)))
+        e.frame(0.06, frame(move(0, 80, 80), move(1, 100, 80), move(2, 120, 80), move(3, 140, 80)))
+        dx = out.tp[1][0][0] - out.tp[0][0][0]
+        self.assertAlmostEqual(dx, -20, delta=0.2)
+
+    def test_three_finger_tap_sends_nothing(self):
+        e, out = engine()
+        self.three_down(e)
+        e.frame(0.05, frame(up(0), up(1), up(2), touch=0))
+        self.assertEqual((out.ts, out.tp), ([], []))       # no middle click from a tap
+
+    def test_third_finger_releases_touches_already_forwarded(self):
+        e, out = engine()
+        e.frame(0.00, frame(down(0, 1, 100, 80), down(1, 2, 120, 80), touch=1))
+        e.tick(0.06)
+        out.ts.clear()
+        e.frame(0.10, frame(down(2, 3, 140, 80)))
+        self.assertEqual(sorted(tracking_ids(out.ts)), [-1, -1])
+        self.assertIn((T.EV_KEY, T.BTN_TOUCH, 0), out.ts)
+        n = len(out.ts)
+        e.frame(0.12, frame(move(0, 90, 80), move(1, 110, 80), move(2, 130, 80)))
+        self.assertEqual(len(out.ts), n)                   # nothing more forwarded
+
+    def test_lifting_a_finger_ends_the_gesture(self):
+        e, out = engine()
+        self.three_down(e)
+        e.frame(0.05, frame(move(0, 80, 80), move(1, 100, 80), move(2, 120, 80)))
+        e.frame(0.06, frame(up(2)))
+        self.assertEqual(out.tp[-1], [])
+        k = len(out.tp)
+        e.frame(0.07, frame(move(0, 60, 80), move(1, 80, 80)))
+        self.assertEqual((len(out.tp), out.ts), (k, []))   # rest swallowed
+        e.frame(0.08, frame(up(0), up(1), touch=0))
+        e.frame(0.50, frame(down(0, 9, 50, 50), touch=1))
+        e.frame(0.52, frame(up(0), touch=0))
+        self.assertEqual(tracking_ids(out.ts), [9, -1])    # back to normal afterwards
+
+    def test_fourth_finger_before_start_makes_a_four_finger_swipe(self):
+        e, out = engine()
+        self.three_down(e)
+        e.frame(0.03, frame(down(3, 4, 160, 80)))
+        e.frame(0.06, frame(move(0, 100, 60), move(1, 120, 60), move(2, 140, 60), move(3, 160, 60)))
+        self.assertEqual(len(out.tp[0]), 4)
+
+    def test_touchpad_follows_screen_rotation(self):
+        e, out = engine("_90")
+        self.three_down(e)
+        e.frame(0.05, frame(move(0, 100, 100), move(1, 120, 100), move(2, 140, 100)))  # raw +y
+        dx = out.tp[1][0][0] - out.tp[0][0][0]
+        dy = out.tp[1][0][1] - out.tp[0][0][1]
+        self.assertAlmostEqual(dx, -20 * follow(2064 / 11), delta=0.05)  # leftward; screen is narrower
+        self.assertAlmostEqual(dy, 0, delta=0.05)
+
+
+class EdgeSwipes(unittest.TestCase):
+    def swipe(self, e, x0, y0, x1, y1):
+        e.frame(0.00, frame(down(0, 7, x0, y0), touch=1))
+        e.frame(0.10, frame(move(0, x1, y1)))
+        e.frame(0.15, frame(up(0), touch=0))
+
+    def test_right_edge_swipe_left(self):
+        e, out = engine()
+        self.swipe(e, 283, 90, 250, 92)
+        self.assertEqual(out.actions, ["right"])
+        self.assertEqual(tracking_ids(out.ts), [7, -1])    # still reaches the app, as before
+
+    def test_each_edge(self):
+        for start, end, name in [((140, 187), (141, 150), "bottom"), ((140, 1), (141, 40), "top"),
+                                 ((1, 90), (40, 91), "left")]:
+            e, out = engine()
+            self.swipe(e, *start, *end)
+            self.assertEqual(out.actions, [name], name)
+
+    def test_short_or_inner_swipes_do_nothing(self):
+        e, out = engine()
+        self.swipe(e, 283, 90, 278, 90)                    # too short
+        self.swipe(e, 200, 90, 150, 90)                    # not from an edge
+        self.assertEqual(out.actions, [])
+
+    def test_edges_follow_rotation(self):
+        e, out = engine("_90")
+        self.swipe(e, 140, 1, 141, 40)                     # raw top edge, moving raw +y
+        self.assertEqual(out.actions, ["right"])           # = right edge, moving left on screen
+
+
+class Rotation(unittest.TestCase):
+    def test_to_view(self):
+        self.assertEqual(T.to_view(1, 2, "Normal"), (1, 2))
+        self.assertEqual(T.to_view(0, -1, "_90"), (1, 0))
+        self.assertEqual(T.to_view(1, 2, "_180"), (-1, -2))
+        self.assertEqual(T.to_view(0, 1, "_270"), (1, 0))
+
+
+if __name__ == "__main__":
+    unittest.main()

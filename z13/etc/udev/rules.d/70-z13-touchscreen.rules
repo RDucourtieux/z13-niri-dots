@@ -1,0 +1,8 @@
+# Écran tactile du Z13 (ELAN9008) : lisible par l'utilisateur de la session active
+# (uaccess, appliqué par logind) pour les gestes (touchd), sans passer par le groupe
+# « input » qui donnerait aussi accès au clavier. Lien stable /dev/input/z13-touchscreen.
+SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_TOUCHSCREEN}=="1", ATTRS{name}=="ELAN9008:00 04F3:43C7", TAG+="uaccess", SYMLINK+="input/z13-touchscreen"
+
+# touchd crée un écran tactile et un trackpad virtuels : accès à /dev/uinput pour la
+# session active (même règle que steam-devices, pour ne pas dépendre de ce paquet).
+KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"

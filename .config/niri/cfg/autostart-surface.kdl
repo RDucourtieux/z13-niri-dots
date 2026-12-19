@@ -1,0 +1,9 @@
+// Démarrage propre à la session surface-dots (inclus par config.kdl).
+// autorotate et le clavier virtuel sont dans autostart.kdl (communs).
+spawn-at-startup "qs"
+spawn-sh-at-startup "awww-daemon & sleep 1 && ~/.config/hypr/scripts/wallpaper.sh"
+spawn-at-startup "/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1"
+spawn-at-startup "blueman-applet"
+spawn-at-startup "~/.config/niri/scripts/idle-surface.sh"
+spawn-sh-at-startup "~/.config/niri/scripts/gestures.sh" // gestes tactiles (touchd)
+spawn-at-startup "~/.config/niri/scripts/lightbar.py" // la vitre suit l’intensité et la couleur du clavier
