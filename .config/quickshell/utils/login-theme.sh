@@ -2,7 +2,7 @@
 # Usage: login-theme.sh <wallpaper> [key=#rrggbb ...]
 # Hands the wallpaper and theme colours to the "surface" SDDM theme. sddm can't
 # read ~, so they go to /var/lib/sddm-surface (owned by the user, created once by
-# ~/dotfiles/sddm/install-surface.sh), which the theme's theme.conf.user points at.
+# ~/z13-niri-dots/sddm/install-surface.sh), which the theme's theme.conf.user points at.
 # The avatar ($LOGIN_AVATAR, default quickshell's profile.jpg) goes along too.
 # Keys: accent ink inkSoft inkFaint inkWhisper wrong surface item onAccent.
 # Files are only rewritten when something changed.

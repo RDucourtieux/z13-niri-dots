@@ -36,7 +36,7 @@ do it once, and it takes about ten clicks.
 ## 2. Install
 
 ```bash
-~/dotfiles/z13/install-calendar.sh
+~/z13-niri-dots/z13/install-calendar.sh
 ```
 
 The script installs vdirsyncer (asks for your sudo password), asks for your
@@ -52,7 +52,7 @@ It also writes the khal config and enables a systemd user timer
 ## Troubleshooting
 
 - **"Reconnect Google"** at the bottom of the panel: the authorisation expired
-  or was revoked. Run `~/dotfiles/z13/install-calendar.sh --reconnect`.
+  or was revoked. Run `~/z13-niri-dots/z13/install-calendar.sh --reconnect`.
 - **"Offline"**: no network; your changes go out at the next successful sync.
 - **"1 change replaced by Google — copy kept"**: the same event was edited on
   the PC and somewhere else; Google's version won, and yours is saved in

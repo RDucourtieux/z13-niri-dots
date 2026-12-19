@@ -496,7 +496,7 @@ PanelWindow {
                     Text {
                         width: parent.width
                         text: win.syncText === "Reconnect Google"
-                            ? "Reconnect Google: run  ~/dotfiles/z13/install-calendar.sh --reconnect"
+                            ? "Reconnect Google: run  ~/z13-niri-dots/z13/install-calendar.sh --reconnect"
                             : win.syncText
                         font.family: win.sans; font.pixelSize: 12
                         color: win.syncText === "Reconnect Google" || win.syncText === "Offline" ? win.danger : win.dim

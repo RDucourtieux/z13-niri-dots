@@ -5,7 +5,7 @@ import Quickshell.Io
 // The SDDM login ("surface" theme) follows the desktop: current wallpaper always,
 // and the wallpaper palette (dark roles, the login is dark) when "Use wallpaper
 // colours" is on. Handed over by utils/login-theme.sh; no-op until
-// ~/dotfiles/sddm/install-surface.sh has created /var/lib/sddm-surface.
+// ~/z13-niri-dots/sddm/install-surface.sh has created /var/lib/sddm-surface.
 // The lock screen gets the same colours through utils/lock-colors.sh.
 Item {
     id: root

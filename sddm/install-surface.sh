@@ -4,7 +4,7 @@
 # Also creates /var/lib/sddm-surface, owned by the user: the shell drops the current
 # wallpaper and theme colours there (utils/login-theme.sh) and the theme reads them
 # through theme.conf.user, so the login follows the desktop without sudo.
-# Run once: sudo ~/dotfiles/sddm/install-surface.sh
+# Run once: sudo ~/z13-niri-dots/sddm/install-surface.sh
 set -euo pipefail
 [[ $EUID -eq 0 ]] || { echo "run with sudo" >&2; exit 1; }
 src="$(dirname "$(readlink -f "$0")")/themes/surface"
