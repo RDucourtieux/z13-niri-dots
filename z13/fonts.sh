@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Polices Google utilisées par le shell, depuis le dépôt officiel google/fonts (OFL).
-# Remplace ttf-google-fonts-git (~2 Go) par les seuls fichiers nécessaires.
+# Google fonts used by the shell, from the official google/fonts repository (OFL).
+# Replaces ttf-google-fonts-git (~2 GB) with just the files needed.
 set -euo pipefail
 DEST="$HOME/.local/share/fonts/surface"
 BASE="https://github.com/google/fonts/raw/main/ofl"
@@ -23,7 +23,7 @@ for f in "${files[@]}"; do
     out="$DEST/$(basename "$f")"
     [[ -s $out ]] && continue
     url="$BASE/$(printf '%s' "$f" | sed 's/\[/%5B/g; s/\]/%5D/g')"
-    curl -fsSL --retry 2 -o "$out" "$url" || { echo "échec : $f" >&2; rm -f "$out"; exit 1; }
+    curl -fsSL --retry 2 -o "$out" "$url" || { echo "failed: $f" >&2; rm -f "$out"; exit 1; }
 done
 fc-cache -f "$DEST" >/dev/null
-echo "polices installées dans $DEST"
+echo "fonts installed in $DEST"

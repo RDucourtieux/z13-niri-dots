@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Gestes tactiles : installe python-evdev et la règle udev qui donne accès à l'écran tactile.
+# Touch gestures: installs python-evdev and the udev rule that grants access to the touchscreen.
 set -euo pipefail
 cd "$(dirname "$0")"
 
-# touchd (~/.config/niri/scripts/touchd) lit l'écran tactile avec python-evdev ;
-# /dev/uinput (écran tactile et trackpad virtuels) est déjà accessible à la session.
+# touchd (~/.config/niri/scripts/touchd) reads the touchscreen with python-evdev;
+# /dev/uinput (virtual touchscreen and trackpad) is already accessible to the session.
 sudo pacman -S --needed python-evdev
 
 sudo install -Dm644 etc/udev/rules.d/70-z13-touchscreen.rules /etc/udev/rules.d/70-z13-touchscreen.rules
@@ -14,4 +14,4 @@ sudo udevadm settle
 
 echo
 ls -l /dev/input/z13-touchscreen
-getfacl -p "$(readlink -f /dev/input/z13-touchscreen)" | grep "^user:$USER" && echo "OK : accès à l'écran tactile" || echo "ÉCHEC : pas d'accès"
+getfacl -p "$(readlink -f /dev/input/z13-touchscreen)" | grep "^user:$USER" && echo "OK: touchscreen access" || echo "FAILED: no access"

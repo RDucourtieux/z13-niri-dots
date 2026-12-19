@@ -1,5 +1,5 @@
 <svg width="24" height="24" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-  <!-- batterie couchée, avec une feuille dedans : mode éco -->
+  <!-- battery on its side with a leaf inside: eco mode -->
   <path fill="#000000" fill-rule="evenodd" d="M4.5 6h13A2.5 2.5 0 0 1 20 8.5V10h1a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-1v1.5A2.5 2.5 0 0 1 17.5 18h-13A2.5 2.5 0 0 1 2 15.5v-7A2.5 2.5 0 0 1 4.5 6Zm0 2A.5.5 0 0 0 4 8.5v7a.5.5 0 0 0 .5.5h13a.5.5 0 0 0 .5-.5v-7a.5.5 0 0 0-.5-.5Z"/>
   <path fill="#000000" d="M15.6 9.2c-4.3-.4-7.6 1.5-8.3 4.6-.1.4-.1.8 0 1.2.5-1.6 1.8-2.9 3.8-3.6-1.4.9-2.4 2-2.9 3.4 3.4.6 6.6-1.4 7.4-5.6Z"/>
 </svg>

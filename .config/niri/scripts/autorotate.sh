@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Rotation automatique de l'écran interne du Z13 pour niri.
-# Lit l'orientation via iio-sensor-proxy (monitor-sensor) et applique
-# la rotation avec `niri msg output`. Le tactile et le stylet suivent
-# (map-to-output dans cfg/input.kdl).
+# Auto-rotation of the Z13's internal screen for niri.
+# Reads the orientation from iio-sensor-proxy (monitor-sensor) and applies
+# it with `niri msg output`. Touch and pen follow
+# (map-to-output in cfg/input.kdl).
 #
-#   autorotate.sh                -> surveille le capteur (lancé au démarrage de niri)
-#   autorotate.sh --toggle-lock  -> verrouille / déverrouille la rotation (Mod+Alt+R)
+#   autorotate.sh                -> watches the sensor (started with niri)
+#   autorotate.sh --toggle-lock  -> locks / unlocks rotation (Mod+Alt+R)
 
 OUTPUT="eDP-1"
 LOCK="${XDG_RUNTIME_DIR:-/tmp}/niri-rotation-lock"
@@ -26,16 +26,16 @@ apply() {
 if [[ $1 == --toggle-lock ]]; then
     if [[ -e $LOCK ]]; then
         rm -f "$LOCK"
-        notify-send -a "Rotation" -t 1500 "Rotation automatique activée"
+        notify-send -a "Rotation" -t 1500 "Auto-rotation enabled"
         [[ -s $STATE ]] && apply "$(<"$STATE")"
     else
         touch "$LOCK"
-        notify-send -a "Rotation" -t 1500 "Rotation verrouillée"
+        notify-send -a "Rotation" -t 1500 "Rotation locked"
     fi
     exit 0
 fi
 
-# Une seule instance (au cas où niri recharge l'autostart)
+# Single instance (in case niri reruns autostart)
 exec 9>"${XDG_RUNTIME_DIR:-/tmp}/niri-autorotate.pid"
 flock -n 9 || exit 0
 

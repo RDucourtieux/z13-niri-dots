@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
-# Mode éco du Z13 : tout ce qui use la batterie sans servir, coupé d'un coup
-# depuis le bouton du dashboard (lib/EcoMode.qml), et remis comme avant au retour.
+# Z13 eco mode: everything that drains the battery without being needed, cut in one go
+# from the dashboard button (lib/EcoMode.qml), and restored as it was on the way back.
 #   eco-mode.sh on|off|toggle|status|config
-# Ce que fait "on" (chaque action se coupe dans le panneau de réglages) :
-#   - écran interne en 60 Hz (même résolution)
-#   - rétroéclairage clavier coupé (la vitre suit, niri/scripts/lightbar.py)
-#   - luminosité de l'écran plafonnée à ECO_BRIGHTNESS % (si elle est au-dessus)
-#   - profil power-saver (power-profiles-daemon)
-#   - économie d'énergie de la dalle (ABM) à 3, si z13/install-panel-power.sh est passé
-#     (pris en compte au changement de fréquence : sans lui, pas d'effet avant le prochain)
-# Ni le Bluetooth ni les applis ne sont touchés (notifications Discord, souris BT).
-# L'état d'avant est gardé dans $XDG_RUNTIME_DIR, donc oublié au redémarrage
-# (et le redémarrage remet de toute façon l'écran à sa fréquence de la config niri).
+# What "on" does (each action can be turned off in the settings panel):
+#   - internal screen at 60 Hz (same resolution)
+#   - keyboard backlight off (the lightbar follows, niri/scripts/lightbar.py)
+#   - screen brightness capped at ECO_BRIGHTNESS % (if it is above)
+#   - power-saver profile (power-profiles-daemon)
+#   - panel power saving (ABM) at 3, if z13/install-panel-power.sh has been run
+#     (applied on a refresh rate change: without one, no effect until the next)
+# Neither Bluetooth nor apps are touched (Discord notifications, BT mouse).
+# The previous state is kept in $XDG_RUNTIME_DIR, so it is forgotten on reboot
+# (and a reboot puts the screen back to its niri config refresh rate anyway).
 set -uo pipefail
 
-# Valeurs du panneau de réglages (section Mode éco) ; les variables ECO_* passent devant.
+# Values from the settings panel (Eco mode section); ECO_* variables take precedence.
 SETTING="$(dirname "$(readlink -f "$0")")/setting.sh"
 OUTPUT="${ECO_OUTPUT:-eDP-1}"
 ECO_HZ="${ECO_HZ:-$(bash "$SETTING" ecoRefreshHz 60)}"
@@ -28,7 +28,7 @@ ABM_FILE="${ECO_ABM_FILE:-$(ls /sys/class/drm/card*-"$OUTPUT"/amdgpu/panel_power
 
 is_on() { [[ -f "$STATE" ]]; }
 
-# "2560x1600@180.000" pour le mode courant de l'écran
+# "2560x1600@180.000" for the screen's current mode
 current_mode() {
     niri msg -j outputs 2>/dev/null | python3 -c '
 import json, sys
@@ -38,7 +38,7 @@ if m: print("%dx%d@%.3f" % (m["width"], m["height"], m["refresh_rate"] / 1000))
 ' "$OUTPUT"
 }
 
-# le mode le plus proche de ECO_HZ à la résolution courante
+# the mode closest to ECO_HZ at the current resolution
 eco_mode() {
     niri msg -j outputs 2>/dev/null | python3 -c '
 import json, sys
@@ -64,7 +64,7 @@ turn_on() {
     printf 'mode=%s\nbrightness=%s\nkbd=%s\nprofile=%s\nabm=%s\n' \
         "$mode" "$bri" "$kbd" "$profile" "$abm" > "$STATE"
 
-    # l'ABM avant la fréquence : amdgpu ne l'applique qu'au changement de mode de l'écran
+    # ABM before the refresh rate: amdgpu only applies it on a screen mode change
     [[ "$ECO_ABM_ON" == true && -w "$ABM_FILE" ]] && echo "$ECO_ABM" > "$ABM_FILE"
     local target; target=$(eco_mode)
     [[ -n "$target" && "$target" != "$mode" ]] && niri msg output "$OUTPUT" mode "$target"
@@ -83,10 +83,10 @@ turn_off() {
         case "$k" in mode|brightness|brightness_eco|kbd|profile|abm) printf -v "$k" '%s' "$v" ;; esac
     done < "$STATE"
 
-    [[ -n "$abm" && -w "$ABM_FILE" ]] && echo "$abm" > "$ABM_FILE"   # avant la fréquence, comme à l'activation
+    [[ -n "$abm" && -w "$ABM_FILE" ]] && echo "$abm" > "$ABM_FILE"   # before the refresh rate, as when turning on
     [[ -n "$mode" ]] && niri msg output "$OUTPUT" mode "$mode"
     [[ -n "$kbd" ]] && asusctl leds set "$kbd" >/dev/null 2>&1
-    # la luminosité n'est remise que si elle n'a pas bougé depuis (sinon on garde le choix fait entre-temps)
+    # brightness is only restored if it hasn't moved since (otherwise keep the choice made in between)
     [[ -n "$brightness" && "$(brightnessctl -c backlight get 2>/dev/null)" == "$brightness_eco" ]] \
         && brightnessctl -q -c backlight set "$brightness"
     [[ -n "$profile" ]] && powerprofilesctl set "$profile"

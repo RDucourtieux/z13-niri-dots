@@ -8,9 +8,9 @@
     scale 1 // No scaling (use 2 for HiDPI)
 }
 
-// Écran interne du Z13
+// Z13 internal screen
 output "eDP-1" {
     mode "2560x1600@180.000"
     scale 1.5
-    variable-refresh-rate on-demand=true // VRR uniquement pour les fenêtres qui le demandent (règles dans rules.kdl)
+    variable-refresh-rate on-demand=true // VRR only for windows that ask for it (rules in rules.kdl)
 }

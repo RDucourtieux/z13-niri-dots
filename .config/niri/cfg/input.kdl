@@ -2,16 +2,16 @@
 // https://github.com/YaLTeR/niri/wiki/Configuration:-Input
 
 input {
-    // Bouton power géré par logind (veille), pas par niri : niri recevait l'appui
-    // qui réveille le Z13 après le réveil et remettait la machine en veille en
-    // boucle. Voir z13/etc/systemd/logind.conf.d/z13-power-key.conf.
+    // Power button handled by logind (suspend), not by niri: niri received the
+    // press that wakes the Z13 after resume and put the machine back to sleep in
+    // a loop. See z13/etc/systemd/logind.conf.d/z13-power-key.conf.
     disable-power-key-handling
 
     keyboard {
         xkb {
             //If you want to overwrite your keyboard layout,
             // uncomment the line below and change the layout accordingly.
-            layout "kyo" // US + accents : AltGr = aigu, Copilot = grave, les deux = circonflexe (~/.config/xkb/symbols/kyo)
+            layout "kyo" // US + accents: AltGr = acute, Copilot = grave, both = circumflex (~/.config/xkb/symbols/kyo)
         }
         numlock // Enable numlock on startup
     }
@@ -19,9 +19,9 @@ input {
     touchpad {
         tap // Enable tap-to-click
         natural-scroll // Enable natural (macOS-style) scrolling
-        scroll-factor 0.3 // Défilement moins sensible (1.0 = défaut)
-        click-method "button-areas" // Bas droite = clic droit, bas milieu = clic milieu (tap 2 doigts = clic droit)
-        dwt // Désactive le pavé pendant la frappe
+        scroll-factor 0.3 // Less sensitive scrolling (1.0 = default)
+        click-method "button-areas" // Bottom right = right click, bottom middle = middle click (2-finger tap = right click)
+        dwt // Disable the touchpad while typing
     }
 
     mouse {
@@ -32,13 +32,13 @@ input {
     }
 
     touch {
-        map-to-output "eDP-1" // Écran tactile calé sur l'écran interne (suit la rotation)
+        map-to-output "eDP-1" // Touchscreen mapped to the internal screen (follows rotation)
     }
 
     tablet {
-        map-to-output "eDP-1" // Stylet calé sur l'écran interne (suit la rotation)
+        map-to-output "eDP-1" // Pen mapped to the internal screen (follows rotation)
     }
 
-    // focus-follows-mouse // Désactivé : le focus suit le clic, plus pratique au tactile
+    // focus-follows-mouse // Disabled: focus follows clicks, handier with touch
     workspace-auto-back-and-forth // Enable workspace back & forth switching
 }

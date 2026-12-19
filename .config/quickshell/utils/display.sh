@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Écran interne pour le panneau de réglages (section Écran et veille) :
-#   display.sh rates             -> fréquences disponibles à la résolution courante ("60 180")
-#   display.sh apply <hz> <vrr>  -> mode le plus proche de <hz>, VRR à la demande si <vrr>=true
-# DISPLAY_OUTPUT change la sortie (eDP-1) ; NIRI_OUTPUTS_JSON remplace `niri msg -j outputs` (tests).
+# Internal screen for the settings panel (Display and idle section):
+#   display.sh rates             -> refresh rates available at the current resolution ("60 180")
+#   display.sh apply <hz> <vrr>  -> mode closest to <hz>, on-demand VRR if <vrr>=true
+# DISPLAY_OUTPUT changes the output (eDP-1); NIRI_OUTPUTS_JSON replaces `niri msg -j outputs` (tests).
 OUTPUT="${DISPLAY_OUTPUT:-eDP-1}"
 
 outputs() { if [[ -n "${NIRI_OUTPUTS_JSON:-}" ]]; then cat "$NIRI_OUTPUTS_JSON"; else niri msg -j outputs 2>/dev/null; fi; }

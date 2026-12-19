@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Gestes tactiles de la session « niri (surface) » : lance touchd (scripts/touchd/)
-# et le relance s'il s'arrête. Si touchd meurt, l'écran tactile marche en direct.
-#   3 doigts ← → ↑ ↓ / 4 doigts ↑ ↓ : gestes du trackpad niri (la vue suit les doigts)
-#   glissé depuis un bord : bas ↑ clavier virtuel · droite ← hub · haut ↓ panneau Z13 · gauche → lanceur
-# Prérequis : z13/install-gestures.sh (python-evdev + accès à l'écran tactile).
+# Touch gestures for the "niri (surface)" session: starts touchd (scripts/touchd/)
+# and restarts it if it stops. If touchd dies, the touchscreen works directly.
+#   3 fingers ← → ↑ ↓ / 4 fingers ↑ ↓: niri touchpad gestures (the view follows the fingers)
+#   swipe from an edge: bottom ↑ on-screen keyboard · right ← hub · top ↓ Z13 panel · left → launcher
+# Requires: z13/install-gestures.sh (python-evdev + access to the touchscreen).
 DIR="$(dirname "$(readlink -f "$0")")"
 DEV="/dev/input/z13-touchscreen"
 
-# Coupé dans le panneau de réglages (section Z13, touchGestures) : rien à lancer.
+# Turned off in the settings panel (Z13 section, touchGestures): nothing to start.
 [[ "$(bash "$HOME/.config/quickshell/utils/setting.sh" touchGestures true)" == false ]] && exit 0
 
 exec 9>"${XDG_RUNTIME_DIR:-/tmp}/niri-gestures.lock"
@@ -23,5 +23,5 @@ while :; do
     child=$!
     wait "$child"
     child=""
-    sleep 2   # évite de boucler si touchd échoue au démarrage
+    sleep 2   # avoid a tight loop if touchd fails at startup
 done

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""touchd — touch gestures for the Z13 under niri (session « niri (surface) »).
+"""touchd — touch gestures for the Z13 under niri (session "niri (surface)").
 
 Grabs the real touchscreen so that apps only see what touchlogic.Engine forwards:
   * a virtual touchscreen gets 1-2 finger input (scroll, zoom, tap...);
@@ -30,7 +30,7 @@ DEVICE = os.environ.get("TOUCHD_DEVICE", "/dev/input/z13-touchscreen")
 OUTPUT = "eDP-1"
 HOME = os.path.expanduser("~")
 ACTIONS = {
-    "bottom": [HOME + "/.config/niri/scripts/osk.sh"],      # clavier virtuel
+    "bottom": [HOME + "/.config/niri/scripts/osk.sh"],      # on-screen keyboard
     "right": ["qs", "ipc", "call", "shell", "hub"],
     "top": ["qs", "ipc", "call", "shell", "z13"],
     "left": ["qs", "ipc", "call", "shell", "drawer"],

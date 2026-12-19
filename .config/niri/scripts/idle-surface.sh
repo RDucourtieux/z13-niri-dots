@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Veille de la session surface-dots (swayidle, à la place de hypridle). Délais réglables
-# dans le panneau de réglages (section Écran et veille), 0 = étape retirée :
-#   idleDimMin (4 min)   -> écran à 10 % (restauré au retour)
-#   idleLockMin (5 min)  -> verrouillage (écran de verrouillage Quickshell)
-#   idleOffMin (10 min)  -> écrans éteints
-#   avant la mise en veille -> verrouillage ; au réveil -> réaffiche l'invite
-# Relancé par le shell quand un délai change : l'instance précédente est remplacée.
-# -w fait attendre swayidle à chaque commande : le verrou part donc en
-# arrière-plan (&), sinon swayidle reste bloqué pendant tout le verrouillage et
-# rejoue au déverrouillage un verrouillage par mise en veille survenue entre-temps.
-# bin/lock (flock) garde un seul écran de verrouillage.
-# IDLE_DRY_RUN=1 affiche la commande sans rien lancer (tests).
+# Idle handling for the surface-dots session (swayidle, instead of hypridle). Timeouts are
+# set in the settings panel (screen and sleep section), 0 = step disabled:
+#   idleDimMin (4 min)   -> screen at 10 % (restored on activity)
+#   idleLockMin (5 min)  -> lock (Quickshell lock screen)
+#   idleOffMin (10 min)  -> screens off
+#   before suspend -> lock; on resume -> show the prompt again
+# Restarted by the shell when a timeout changes: the previous instance is replaced.
+# -w makes swayidle wait for each command, so the lock runs in the
+# background (&); otherwise swayidle stays blocked for the whole time it is locked
+# and, on unlock, replays a lock for any suspend that happened in the meantime.
+# bin/lock (flock) keeps a single lock screen.
+# IDLE_DRY_RUN=1 prints the command without running anything (tests).
 LOCK="$HOME/.config/quickshell/lock/bin/lock"
 SETTING="$HOME/.config/quickshell/utils/setting.sh"
 dim=$(bash "$SETTING" idleDimMin 4)

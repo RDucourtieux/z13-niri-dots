@@ -22,22 +22,22 @@ if [[ ${1:-} == set ]]; then
     key=${2:-} val=${3:-}
     case $key in
         profile)
-            [[ $val =~ ^(power-saver|balanced|performance)$ ]] || { echo "profil inconnu : $val" >&2; exit 2; }
+            [[ $val =~ ^(power-saver|balanced|performance)$ ]] || { echo "unknown profile: $val" >&2; exit 2; }
             exec powerprofilesctl set "$val" ;;
         limit)
-            [[ $val =~ ^(60|80|100)$ ]] || { echo "limite refusée : $val (60, 80 ou 100)" >&2; exit 2; }
+            [[ $val =~ ^(60|80|100)$ ]] || { echo "limit rejected: $val (60, 80 or 100)" >&2; exit 2; }
             exec asusctl battery limit "$val" ;;
         rotation)
-            [[ $val =~ ^(auto|locked)$ ]] || { echo "rotation inconnue : $val" >&2; exit 2; }
+            [[ $val =~ ^(auto|locked)$ ]] || { echo "unknown rotation: $val" >&2; exit 2; }
             cur=auto; [[ -e $ROT_LOCK ]] && cur=locked
             [[ $cur == "$val" ]] || exec "$SCRIPTS/autorotate.sh" --toggle-lock
             exit 0 ;;
         osk)
-            [[ $val =~ ^(on|off)$ ]] || { echo "clavier : on ou off" >&2; exit 2; }
+            [[ $val =~ ^(on|off)$ ]] || { echo "keyboard: on or off" >&2; exit 2; }
             [[ $val == on ]] && exec "$SCRIPTS/osk.sh" --show
             exec "$SCRIPTS/osk.sh" --hide ;;
         *)
-            echo "clé inconnue : $key" >&2; exit 2 ;;
+            echo "unknown key: $key" >&2; exit 2 ;;
     esac
 fi
 

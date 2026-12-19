@@ -49,14 +49,14 @@ Item {
             columnSpacing: 8
             rowSpacing: 8
 
-            // 1. APPARENCE (et couleurs du fond d'écran)
+            // 1. APPEARANCE (and wallpaper colors)
             SCard {
-                label: "Apparence"
+                label: "Appearance"
                 Layout.columnSpan: 2; Layout.fillWidth: true
 
                 RowLayout {
                     Layout.fillWidth: true; spacing: 10
-                    SLabel { text: "Thème"; help: "Bascule entre le thème sombre et le thème clair." }
+                    SLabel { text: "Theme"; help: "Switch between the dark and light theme." }
                     Item { Layout.fillWidth: true }
                     Rectangle {
                         width: 84; height: 28; radius: 7
@@ -98,57 +98,57 @@ Item {
                 ColumnLayout {
                     Layout.fillWidth: true; spacing: 6
                     CPicker {
-                        Layout.fillWidth: true; label: "Couleur d'accent"; help: "Couleur des boutons actifs et des titres du hub. Grisée quand les couleurs viennent du fond d'écran."
+                        Layout.fillWidth: true; label: "Accent color"; help: "Color of active buttons and hub titles. Greyed out when colors come from the wallpaper."
                         enabled: !root.wpControl; opacity: root.wpControl ? 0.4 : 1
                         currentHex: root.theme ? root.flatHex(root.theme.accentTarget, root.theme.bgMainTarget) : "#759b61"
                         onPicked: (hex) => Lib.Configuration.setCustomAccent(!root.theme || root.theme.isDarkMode, hex)
                     }
                     CPicker {
-                        Layout.fillWidth: true; label: "Fond du hub"; help: "Couleur de fond des cartes du hub."
+                        Layout.fillWidth: true; label: "Hub background"; help: "Background color of the hub cards."
                         enabled: !root.wpControl; opacity: root.wpControl ? 0.4 : 1
                         currentHex: root.theme ? root.hex6(root.theme.bgMainTarget) : "#141719"
                         onPicked: (hex) => Lib.Configuration.setCustomBg(!root.theme || root.theme.isDarkMode, hex)
                     }
                     CPicker {
-                        Layout.fillWidth: true; label: "Accent de la barre"; help: "Couleur des éléments actifs de la barre des tâches."
+                        Layout.fillWidth: true; label: "Bar accent"; help: "Color of active items in the taskbar."
                         currentHex: String(Lib.Configuration.taskbarAccent)
                         onPicked: (hex) => { Lib.Configuration.taskbarAccent=hex; Lib.Configuration.save() }
                     }
                 }
                 Text {
                     visible: root.wpControl
-                    text: "Les couleurs du fond d'écran ont la main"
+                    text: "Wallpaper colors are in control"
                     font.family: root.theme ? root.theme.textFont : ""; font.pixelSize: 12
                     color: root.theme ? root.theme.textSecondary : "#888"; opacity: 0.7
                     Layout.fillWidth: true
                 }
                 RowLayout {
                     Layout.fillWidth: true; spacing: 8
-                    SBtn { label: "Couleurs par défaut"; help: "Remet les trois couleurs d'origine."
+                    SBtn { label: "Default colors"; help: "Restore the three original colors."
                         onTriggered: { Lib.Configuration.useCustomAccent=false; Lib.Configuration.useCustomBg=false; Lib.Configuration.taskbarAccent="#759b61"; Lib.Configuration.save() }
                     }
                     Item { Layout.fillWidth: true }
-                    SBtn { label: " Fond d'écran"; help: "Choisir le fond d'écran."; accent: true; onTriggered: root.wallpaperRequested() }
+                    SBtn { label: " Wallpaper"; help: "Choose the wallpaper."; accent: true; onTriggered: root.wallpaperRequested() }
                 }
-                SToggle { label: "Réduire les animations"; help: "Raccourcit les animations du shell."
+                SToggle { label: "Reduce motion"; help: "Shortens the shell's animations."
                     checked: Lib.Configuration.reduceMotion
                     onToggled: (v) => { Lib.Configuration.reduceMotion = v; Lib.Configuration.save() }
                 }
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 8
-                    SLabel { text: "Style des bulles"; help: "Forme des notifications et des bulles de volume et de luminosité." }
+                    SLabel { text: "Popup style"; help: "Shape of notifications and of the volume and brightness popups." }
                     Item { Layout.fillWidth: true }
                     SBtn { label: "Cassini"; accent: Lib.Configuration.popupStyle !== "rounded"
                         onTriggered: { Lib.Configuration.popupStyle = "cassini"; Lib.Configuration.save() }
                     }
-                    SBtn { label: "Arrondi"; accent: Lib.Configuration.popupStyle === "rounded"
+                    SBtn { label: "Rounded"; accent: Lib.Configuration.popupStyle === "rounded"
                         onTriggered: { Lib.Configuration.popupStyle = "rounded"; Lib.Configuration.save() }
                     }
                 }
                 SDivider {}
 
-                SToggle { label: "Couleurs tirées du fond d'écran"; help: "Le hub et la barre prennent les couleurs du fond d'écran."
+                SToggle { label: "Colors from wallpaper"; help: "The hub and the bar take their colors from the wallpaper."
                     checked: Lib.Configuration.useWallpaperColors
                     enabled: Lib.PaletteService.available
                     opacity: Lib.PaletteService.available ? 1 : 0.4
@@ -160,18 +160,18 @@ Item {
                         Layout.fillWidth: true
                         text: Lib.PaletteService.available
                             ? ""
-                            : "Il faut matugen : sudo pacman -S matugen"
+                            : "Needs matugen: sudo pacman -S matugen"
                         font.family: root.theme ? root.theme.textFont : ""; font.pixelSize: 12
                         color: root.theme ? root.theme.textSecondary : "#888"; opacity: 0.7
                         wrapMode: Text.WordWrap
                     }
-                    SBtn { label: "Choisir une palette"; help: "Choisir parmi les palettes calculées à partir du fond d'écran."; accent: true; onTriggered: root.paletteRequested() }
+                    SBtn { label: "Pick a palette"; help: "Pick one of the palettes generated from the wallpaper."; accent: true; onTriggered: root.paletteRequested() }
                 }
             }
 
-            //  2. BARRE
+            //  2. BAR
             SCard {
-                label: "Barre"
+                label: "Bar"
                 Layout.fillWidth: true; Layout.fillHeight: true
 
                 RowLayout {
@@ -183,17 +183,17 @@ Item {
                         Lib.Configuration.taskbarForceWorkspaceMode = m === "bar"
                         Lib.Configuration.save()
                     }
-                    SLabel { text: "Style"; help: "Auto : dock quand aucune fenêtre n'est ouverte, barre sinon. Dock : petit dock flottant. Barre : barre pleine largeur, toujours." }
+                    SLabel { text: "Style"; help: "Auto: dock when no window is open, bar otherwise. Dock: small floating dock. Bar: full-width bar, always." }
                     SBtn { label: "Auto"; accent: parent.mode === "auto"; onTriggered: parent.pick("auto") }
                     SBtn { label: "Dock"; accent: parent.mode === "dock"; onTriggered: parent.pick("dock") }
-                    SBtn { label: "Barre"; accent: parent.mode === "bar"; onTriggered: parent.pick("bar") }
+                    SBtn { label: "Bar"; accent: parent.mode === "bar"; onTriggered: parent.pick("bar") }
                 }
-                SToggle { label: "Masquer la barre"; help: "La barre se cache et revient quand la souris touche le bas de l'écran."; checked: Lib.Configuration.taskbarAutoHide
+                SToggle { label: "Auto-hide bar"; help: "The bar hides and comes back when the mouse touches the bottom of the screen."; checked: Lib.Configuration.taskbarAutoHide
                     onToggled: (v)=>{Lib.Configuration.taskbarAutoHide=v; Lib.Configuration.save()} }
                 SDivider {}
                 RowLayout {
                     Layout.fillWidth: true
-                    SLabel { text: "Marge des fenêtres"; help: "Hauteur en bas de l'écran que les fenêtres laissent libre pour la barre." }
+                    SLabel { text: "Window margin"; help: "Space at the bottom of the screen that windows leave free for the bar." }
                     Item { Layout.fillWidth: true }
                     Text { text: Lib.Configuration.taskbarExclusiveZone+" px"
                         font.family: root.theme ? root.theme.textFont : ""; font.pixelSize: 15
@@ -205,43 +205,43 @@ Item {
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 8
-                    SLabel { text: "Position"; help: "Barre des tâches en bas, ou barre fine en haut (avec un hub disposé autrement)." }
+                    SLabel { text: "Position"; help: "Taskbar at the bottom, or a thin bar at the top (with a different hub layout)." }
                     Item { Layout.fillWidth: true }
-                    SBtn { label: "En bas"; accent: Lib.Configuration.barStyle !== "top"
+                    SBtn { label: "Bottom"; accent: Lib.Configuration.barStyle !== "top"
                         onTriggered: { Lib.Configuration.barStyle = "task"; Lib.Configuration.save() }
                     }
-                    SBtn { label: "En haut"; accent: Lib.Configuration.barStyle === "top"
+                    SBtn { label: "Top"; accent: Lib.Configuration.barStyle === "top"
                         onTriggered: { Lib.Configuration.barStyle = "top"; Lib.Configuration.save() }
                     }
                 }
                 SDivider {}
-                SToggle { label: "Couleur de fond imposée"; help: "Utilise la couleur ci-dessous au lieu de celle du thème."; checked: Lib.Configuration.taskbarCustomBg
+                SToggle { label: "Custom background"; help: "Use the color below instead of the theme's."; checked: Lib.Configuration.taskbarCustomBg
                     onToggled: (v)=>{ Lib.Configuration.taskbarCustomBg=v; Lib.Configuration.save() }
                 }
-                CPicker { label: "Fond de la barre"; help: "Couleur de fond utilisée quand elle est imposée."
+                CPicker { label: "Bar background"; help: "Background color used when the custom one is on."
                     currentHex: String(Lib.Configuration.taskbarCustomBgColor)
                     onPicked: (hex)=>{ Lib.Configuration.taskbarCustomBgColor=hex; Lib.Configuration.save() }
                 }
             }
 
-            //  2b. BORDURES D'ÉCRAN
+            //  2b. SCREEN BORDERS
             SCard {
-                label: "Bordures d'écran"
+                label: "Screen borders"
                 Layout.fillWidth: true; Layout.fillHeight: true
 
-                SToggle { label: "Cadre autour de l'écran"; help: "Fin cadre de couleur en haut et sur les côtés de l'écran."; checked: Lib.Configuration.bordersEnabled
+                SToggle { label: "Frame around screen"; help: "Thin colored frame along the top and sides of the screen."; checked: Lib.Configuration.bordersEnabled
                     onToggled: (v)=>{
                         Lib.Configuration.bordersEnabled=v; Lib.Configuration.save()
                         if (v) root.toastRequested("adjust gaps_out in your hypr config")
                     }
                 }
-                SToggle { label: "Même avec des fenêtres"; help: "Par défaut, le cadre n'apparaît que sur le bureau vide."; checked: Lib.Configuration.bordersForceVisible
+                SToggle { label: "Even with windows"; help: "By default, the frame only shows on an empty desktop."; checked: Lib.Configuration.bordersForceVisible
                     onToggled: (v)=>{ Lib.Configuration.bordersForceVisible=v; Lib.Configuration.save()
                         if (v) root.toastRequested("adjust gaps_out in your hypr config") } }
                 SDivider {}
                 RowLayout {
                     Layout.fillWidth: true
-                    SLabel { text: "Épaisseur"; help: "Largeur du cadre, en pixels." }
+                    SLabel { text: "Thickness"; help: "Width of the frame, in pixels." }
                     Item { Layout.fillWidth: true }
                     Text { text: Lib.Configuration.borderThickness+" px"
                         font.family: root.theme ? root.theme.textFont : ""; font.pixelSize: 15
@@ -250,20 +250,20 @@ Item {
                 SSlider { from: 1; to: 20; value: Lib.Configuration.borderThickness
                     onMoved: (v)=>{ Lib.Configuration.borderThickness=v; Lib.Configuration.save() } }
                 SDivider {}
-                SToggle { label: "Couleur imposée"; help: "Utilise la couleur ci-dessous au lieu de celle du thème."; checked: Lib.Configuration.borderUseCustomColor
+                SToggle { label: "Custom color"; help: "Use the color below instead of the theme's."; checked: Lib.Configuration.borderUseCustomColor
                     onToggled: (v)=>{Lib.Configuration.borderUseCustomColor=v; Lib.Configuration.save()} }
-                CPicker { label: "Couleur du cadre"; help: "Couleur du cadre quand elle est imposée."
+                CPicker { label: "Frame color"; help: "Frame color used when the custom one is on."
                     currentHex: String(Lib.Configuration.borderFrameColor)
                     onPicked: (hex)=>{Lib.Configuration.borderFrameColor=hex; Lib.Configuration.save()}
                 }
             }
 
-            //  3. ÉCRAN ET VEILLE
+            //  3. DISPLAY AND IDLE
             SCard {
-                label: "Écran et veille"
+                label: "Display and idle"
                 Layout.fillWidth: true; Layout.fillHeight: true
 
-                SLabel { text: "Fréquence de l'écran"; help: "Hors mode éco. 180 Hz est plus fluide, 60 Hz consomme environ 1,5 W de moins." }
+                SLabel { text: "Refresh rate"; help: "Outside eco mode. 180 Hz is smoother, 60 Hz draws about 1.5 W less." }
                 RowLayout {
                     Layout.fillWidth: true; spacing: 6
                     Repeater {
@@ -273,35 +273,35 @@ Item {
                     }
                     Item { Layout.fillWidth: true }
                 }
-                SToggle { label: "Fréquence variable (VRR)"; help: "L'écran cale sa fréquence sur les jeux et vidéos qui le demandent, pour éviter les saccades."; checked: Lib.Configuration.vrrOnDemand
+                SToggle { label: "Variable refresh (VRR)"; help: "The screen matches its refresh rate to games and videos that ask for it, to avoid stutter."; checked: Lib.Configuration.vrrOnDemand
                     onToggled: (v) => { Lib.Configuration.vrrOnDemand = v; Lib.Configuration.save() } }
                 SDivider {}
                 RowLayout {
                     Layout.fillWidth: true; spacing: 8
-                    SLabel { text: "Assombrir après"; help: "Minutes sans activité avant que l'écran passe à 10 %. 0 = jamais." }
+                    SLabel { text: "Dim after"; help: "Idle minutes before the screen drops to 10%. 0 = never." }
                     SStepper { min: 0; max: 60; value: Lib.Configuration.idleDimMin
                         onStepped: (v) => { Lib.Configuration.idleDimMin = v; Lib.Configuration.save() } }
                 }
                 RowLayout {
                     Layout.fillWidth: true; spacing: 8
-                    SLabel { text: "Verrouiller après"; help: "Minutes sans activité avant le verrouillage. 0 = jamais." }
+                    SLabel { text: "Lock after"; help: "Idle minutes before locking. 0 = never." }
                     SStepper { min: 0; max: 60; value: Lib.Configuration.idleLockMin
                         onStepped: (v) => { Lib.Configuration.idleLockMin = v; Lib.Configuration.save() } }
                 }
                 RowLayout {
                     Layout.fillWidth: true; spacing: 8
-                    SLabel { text: "Éteindre l'écran après"; help: "Minutes sans activité avant d'éteindre l'écran. 0 = jamais." }
+                    SLabel { text: "Screen off after"; help: "Idle minutes before turning the screen off. 0 = never." }
                     SStepper { min: 0; max: 60; value: Lib.Configuration.idleOffMin
                         onStepped: (v) => { Lib.Configuration.idleOffMin = v; Lib.Configuration.save() } }
                 }
             }
 
-            //  4. MODE ÉCO
+            //  4. ECO MODE
             SCard {
-                label: "Mode éco"
+                label: "Eco mode"
                 Layout.fillWidth: true; Layout.fillHeight: true
 
-                SLabel { text: "Fréquence de l'écran"; help: "Fréquence utilisée pendant le mode éco. Pris en compte à la prochaine activation." }
+                SLabel { text: "Refresh rate"; help: "Refresh rate used in eco mode. Applies the next time it is turned on." }
                 RowLayout {
                     Layout.fillWidth: true; spacing: 6
                     Repeater {
@@ -313,7 +313,7 @@ Item {
                 }
                 RowLayout {
                     Layout.fillWidth: true
-                    SLabel { text: "Luminosité maximale"; help: "Plus lumineux que ça, l'écran est baissé. Il revient comme avant à la sortie." }
+                    SLabel { text: "Max brightness"; help: "Anything brighter is dimmed down. Restored when eco mode ends." }
                     Item { Layout.fillWidth: true }
                     Text { text: Lib.Configuration.ecoBrightness + " %"
                         font.family: root.theme ? root.theme.textFont : ""; font.pixelSize: 13
@@ -321,13 +321,13 @@ Item {
                 }
                 SSlider { from: 10; to: 100; value: Lib.Configuration.ecoBrightness
                     onMoved: (v) => { Lib.Configuration.ecoBrightness = v; Lib.Configuration.save() } }
-                SToggle { label: "Éteindre le clavier et la vitre"; help: "La vitre suit le clavier, elle s'éteint avec lui."; checked: Lib.Configuration.ecoKbdOff
+                SToggle { label: "Keyboard and lightbar off"; help: "The lightbar follows the keyboard and turns off with it."; checked: Lib.Configuration.ecoKbdOff
                     onToggled: (v) => { Lib.Configuration.ecoKbdOff = v; Lib.Configuration.save() } }
-                SToggle { label: "Processeur en économie"; help: "Passe le profil d'énergie en « Saver » : moins de puissance, moins de chauffe."; checked: Lib.Configuration.ecoPowerSaver
+                SToggle { label: "CPU power saver"; help: "Switches the power profile to \"Saver\": less power, less heat."; checked: Lib.Configuration.ecoPowerSaver
                     onToggled: (v) => { Lib.Configuration.ecoPowerSaver = v; Lib.Configuration.save() } }
-                SToggle { label: "Économie de l'écran (ABM)"; help: "Baisse le rétroéclairage et compense par le contraste. Couleurs un peu moins justes. Demande z13/install-panel-power.sh une fois."; checked: Lib.Configuration.ecoAbm
+                SToggle { label: "Panel power saving (ABM)"; help: "Lowers the backlight and makes up for it with contrast. Colors are a bit less accurate. Needs z13/install-panel-power.sh once."; checked: Lib.Configuration.ecoAbm
                     onToggled: (v) => { Lib.Configuration.ecoAbm = v; Lib.Configuration.save() } }
-                SToggle { label: "Quitter le mode éco sur secteur"; help: "Brancher le chargeur désactive le mode éco et remet tout comme avant."; checked: Lib.Configuration.ecoOffOnAc
+                SToggle { label: "Exit eco mode on AC"; help: "Plugging in the charger turns eco mode off and restores everything."; checked: Lib.Configuration.ecoOffOnAc
                     onToggled: (v) => { Lib.Configuration.ecoOffOnAc = v; Lib.Configuration.save() } }
             }
 
@@ -336,19 +336,19 @@ Item {
                 label: "Z13"
                 Layout.fillWidth: true; Layout.fillHeight: true
 
-                SToggle { label: "Lumière de la vitre"; help: "Activé : la fenêtre lumineuse au dos prend l'intensité et la couleur du clavier. Coupé : éteinte."; checked: Lib.Configuration.lightbarFollow
+                SToggle { label: "Lightbar"; help: "On: the light window on the back takes the keyboard's brightness and color. Off: dark."; checked: Lib.Configuration.lightbarFollow
                     onToggled: (v) => { Lib.Configuration.lightbarFollow = v; Lib.Configuration.save() } }
-                SToggle { label: "Gestes sur l'écran tactile"; help: "Depuis un bord : bas = clavier virtuel, droite = hub, haut = panneau Z13, gauche = lanceur. 3 et 4 doigts : bureaux."; checked: Lib.Configuration.touchGestures
+                SToggle { label: "Touchscreen gestures"; help: "From an edge: bottom = on-screen keyboard, right = hub, top = Z13 panel, left = launcher. 3 and 4 fingers: workspaces."; checked: Lib.Configuration.touchGestures
                     onToggled: (v) => { Lib.Configuration.touchGestures = v; Lib.Configuration.save() } }
             }
 
 
-            //  6. MENU D'ALIMENTATION
+            //  6. POWER MENU
             SCard {
-                label: "Menu d'alimentation"
+                label: "Power menu"
                 Layout.fillWidth: true; Layout.fillHeight: true
 
-                SLabel { text: "Style"; help: "Apparence du menu ouvert avec Mod+Shift+Q." }
+                SLabel { text: "Style"; help: "Look of the menu opened with Mod+Shift+Q." }
                 // Segmented switch: Living Things & Cassini
                 Rectangle {
                     Layout.fillWidth: true; height: 34; radius: 8
@@ -387,7 +387,7 @@ Item {
                 CPicker {
                     readonly property bool _cassini: Lib.Configuration.powerMenuStyle === "cassini"
                     readonly property bool _dark: !!(root.theme && root.theme.isDarkMode)
-                    label: "Accent " + (_cassini ? "Cassini" : "Living") + ", thème " + (_dark ? "sombre" : "clair")
+                    label: "Accent " + (_cassini ? "Cassini" : "Living") + ", " + (_dark ? "dark" : "light") + " theme"
                     currentHex: root.hex6(_cassini
                         ? (_dark ? Lib.Configuration.powerMenuCassiniDark : Lib.Configuration.powerMenuCassiniLight)
                         : (_dark ? Lib.Configuration.powerMenuLifeDark    : Lib.Configuration.powerMenuLifeLight))
@@ -398,13 +398,13 @@ Item {
                 RowLayout {
                     Layout.fillWidth: true
                     Item { Layout.fillWidth: true }
-                    SBtn { label: "Couleurs par défaut"; help: "Remet les couleurs d'origine du menu."; onTriggered: Lib.Configuration.resetPowerMenuColors() }
+                    SBtn { label: "Default colors"; help: "Restore the menu's original colors."; onTriggered: Lib.Configuration.resetPowerMenuColors() }
                 }
             }
 
-            //  7. PROFIL ET AGENDA
+            //  7. PROFILE AND CALENDAR
             SCard {
-                label: "Profil et agenda"
+                label: "Profile and calendar"
                 Layout.columnSpan: 2; Layout.fillWidth: true
 
                 RowLayout {
@@ -426,8 +426,8 @@ Item {
                     }
                     ColumnLayout {
                         Layout.fillWidth: true; spacing: 3
-                        Text { id: photoLbl; HoverHandler { onHoveredChanged: root.hover(photoLbl, "Image en haut du hub. Vide = photo par défaut.", hovered) }
-                            text: "Photo de profil (chemin)"; font.family: root.theme ? root.theme.textFont : ""; font.pixelSize: 14
+                        Text { id: photoLbl; HoverHandler { onHoveredChanged: root.hover(photoLbl, "Image at the top of the hub. Empty = default photo.", hovered) }
+                            text: "Profile picture (path)"; font.family: root.theme ? root.theme.textFont : ""; font.pixelSize: 14
                             color: root.theme ? root.theme.textSecondary : "#888" }
                         Rectangle {
                             Layout.fillWidth: true; height: 30; radius: 7
@@ -455,8 +455,8 @@ Item {
                     }
                     ColumnLayout {
                         spacing: 4
-                        Text { id: evLbl; HoverHandler { onHoveredChanged: root.hover(evLbl, "Nombre de rendez-vous à venir affichés dans le hub.", hovered) }
-                            text: "Événements affichés"; font.family: root.theme ? root.theme.textFont : ""; font.pixelSize: 14
+                        Text { id: evLbl; HoverHandler { onHoveredChanged: root.hover(evLbl, "Number of upcoming events shown in the hub.", hovered) }
+                            text: "Events shown"; font.family: root.theme ? root.theme.textFont : ""; font.pixelSize: 14
                             color: root.theme ? root.theme.textSecondary : "#888"; Layout.alignment: Qt.AlignHCenter }
                         SStepper { min: 1; max: 10; value: Lib.Configuration.maxEvents
                             onStepped: (v)=>{ Lib.Configuration.maxEvents=v; Lib.Configuration.save() }
@@ -469,7 +469,7 @@ Item {
         }
     }
 
-    // Bulle d'aide : un seul exemplaire, posé sous (ou au-dessus de) la ligne survolée
+    // Help tooltip: a single instance, placed below (or above) the hovered row
     function hover(item, text, on) {
         if (on && text) { helpTip.pending = item; helpTip.pendingText = text; tipTimer.restart() }
         else if (helpTip.pending === item || helpTip.target === item) {

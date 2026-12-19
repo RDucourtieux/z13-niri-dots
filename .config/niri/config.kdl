@@ -1,4 +1,4 @@
-// Session niri avec le shell surface-dots (Quickshell).
+// niri session with the surface-dots shell (Quickshell).
 include "./cfg/animation.kdl"
 include "./cfg/autostart.kdl"
 include "./cfg/keybinds.kdl"
@@ -9,6 +9,6 @@ include "./cfg/workspaces.kdl"
 include "./cfg/rules.kdl"
 include "./cfg/misc.kdl"
 
-// Shell : surface-dots (Quickshell)
+// Shell: surface-dots (Quickshell)
 include "./cfg/shell-surface.kdl"
 include "./cfg/autostart-surface.kdl"

@@ -147,12 +147,12 @@ Lib.TopCard {
         onRightClicked: root.batteryToggleRequested()
       }
 
-      // Mode éco (lib/EcoMode.qml) : 60 Hz, clavier éteint, luminosité, power-saver
+      // Eco mode (lib/EcoMode.qml): 60 Hz, keyboard off, brightness, power-saver
       Lib.ExpressiveButton {
         theme: root.theme
         cornerRadius: 17
         icon: "eco.svg"
-        label: Lib.EcoMode.on ? "Éco on" : "Éco"
+        label: Lib.EcoMode.on ? "Eco on" : "Eco"
         active: Lib.EcoMode.on
         onClicked: Lib.EcoMode.toggle()
       }

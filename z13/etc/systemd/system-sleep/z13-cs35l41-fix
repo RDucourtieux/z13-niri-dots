@@ -1,29 +1,29 @@
 #!/bin/sh
-# ROG Flow Z13 (GZ302EA) : au réveil, l'ampli droit CS35L41 rate parfois son
-# redémarrage (les deux amplis partagent la même ligne de reset) et le
-# haut-parleur droit reste muet. Si le noyau a signalé une erreur de l'ampli
-# pendant le réveil, on recharge son pilote, puis on fait fermer/rouvrir la
-# sortie par PipeWire pour que les amplis se rallument sans relancer les applis.
+# ROG Flow Z13 (GZ302EA): on resume, the right CS35L41 amp sometimes fails to
+# restart (both amps share the same reset line) and the right speaker stays
+# silent. If the kernel logged an amp error during resume, reload its driver,
+# then have PipeWire close and reopen the output so the amps power back on
+# without restarting any apps.
 #
-# Installé dans /usr/lib/systemd/system-sleep/ (lancé par systemd avec
-# "pre"/"post" en premier argument).
+# Installed in /usr/lib/systemd/system-sleep/ (run by systemd with
+# "pre"/"post" as the first argument).
 
 [ "$1" = "post" ] || exit 0
 
-sleep 2  # laisse le temps aux erreurs de reprise d'arriver dans le journal
+sleep 2  # give resume errors time to reach the journal
 
 if ! journalctl -k --since "-90s" --no-pager -q 2>/dev/null |
 	grep -E "cs35l41-hda" | grep -qiE "fail|error|cannot"; then
 	exit 0
 fi
 
-echo "z13-cs35l41-fix: erreur d'ampli au réveil, rechargement du pilote"
+echo "z13-cs35l41-fix: amp error on resume, reloading the driver"
 modprobe -r snd_hda_scodec_cs35l41_i2c || exit 1
 sleep 2
 modprobe snd_hda_scodec_cs35l41_i2c || exit 1
 sleep 2
 
-# Fermer puis rouvrir la sortie par défaut de chaque session PipeWire ouverte.
+# Close and reopen the default output of every running PipeWire session.
 for dir in /run/user/*; do
 	[ -S "$dir/pulse/native" ] || continue
 	user=$(stat -c %U "$dir")
@@ -31,4 +31,4 @@ for dir in /run/user/*; do
 	sleep 1
 	runuser -u "$user" -- env XDG_RUNTIME_DIR="$dir" pactl suspend-sink @DEFAULT_SINK@ 0
 done
-echo "z13-cs35l41-fix: amplis rechargés"
+echo "z13-cs35l41-fix: amps reloaded"

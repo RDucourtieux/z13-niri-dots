@@ -24,9 +24,9 @@ cfg=$(SETTINGS_FILE="$tmp/s.json" bash "$S" config)
 cfg=$(SETTINGS_FILE="$tmp/none.json" bash "$S" config)
 [[ "$cfg" == "hz=60 brightness=30 kbd=true profile=true abm=true" ]] && ok "defaults without settings" || bad "defaults without settings ($cfg)"
 
-# L'ABM n'est appliqué par amdgpu qu'au changement de mode de l'écran : il doit
-# être écrit avant le passage en 60 Hz, et remis avant le retour à la fréquence d'avant.
-# Commandes système remplacées par des faux qui notent ce qu'on leur demande.
+# amdgpu only applies ABM on a screen mode change: it must be written before
+# switching to 60 Hz, and restored before going back to the previous refresh rate.
+# System commands are replaced by fakes that log what they are asked to do.
 bin="$tmp/bin"; mkdir -p "$bin"; log="$tmp/log"; abm="$tmp/abm"; echo 0 > "$abm"
 cat > "$bin/niri" <<EOF
 #!/bin/sh

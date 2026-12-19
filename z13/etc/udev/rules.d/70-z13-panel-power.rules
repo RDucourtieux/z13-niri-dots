@@ -1,4 +1,4 @@
-# Z13 (GZ302) : l'économie d'énergie de la dalle (ABM, amdgpu panel_power_savings)
-# écrivable par le groupe video, pour le mode éco du dashboard
-# (.config/quickshell/utils/eco-mode.sh), sans passer par root.
+# Z13 (GZ302): panel power saving (ABM, amdgpu panel_power_savings) writable
+# by the video group, for the dashboard's eco mode
+# (.config/quickshell/utils/eco-mode.sh), without going through root.
 ACTION=="add|change", SUBSYSTEM=="drm", KERNEL=="card*-eDP-*", RUN+="/bin/sh -c 'f=/sys%p/amdgpu/panel_power_savings; [ -e $$f ] && chgrp video $$f && chmod g+w $$f'"

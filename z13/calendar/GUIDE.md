@@ -1,61 +1,62 @@
-# Calendrier Google dans le dashboard
+# Google Calendar in the dashboard
 
-Le panneau calendrier (clic sur la carte calendrier du dashboard, ou
-`qs ipc call shell calendar`) lit et modifie ton Google Agenda. vdirsyncer en
-garde une copie locale dans `~/.local/share/calendars/google/`, synchronisée
-toutes les 5 minutes, à l'ouverture du panneau et après chaque modification.
+The calendar panel (click the calendar card on the dashboard, or run
+`qs ipc call shell calendar`) reads and edits your Google Calendar. vdirsyncer
+keeps a local copy in `~/.local/share/calendars/google/`, synced every
+5 minutes, whenever the panel opens and after every change.
 
-Google demande que chaque utilisateur crée sa propre « clé d'application » : c'est
-gratuit, ça se fait une fois, en une dizaine de clics.
+Google requires each user to create their own "app key": it's free, you only
+do it once, and it takes about ten clicks.
 
-## 1. Créer la clé dans la console Google Cloud
+## 1. Create the key in the Google Cloud console
 
-1. Ouvre <https://console.cloud.google.com/> avec ton compte Google.
-2. En haut, menu des projets → **Nouveau projet** → nom : `calendrier-pc` →
-   **Créer**, puis sélectionne ce projet.
-3. Menu ☰ → **API et services** → **Bibliothèque** → cherche **CalDAV API** →
-   **Activer**.
-4. Menu ☰ → **API et services** → **Écran de consentement OAuth** (ou
-   « Google Auth Platform ») → **Commencer** :
-   - nom de l'application : `calendrier-pc`, adresse d'assistance : la tienne ;
-   - audience : **Externe** ;
-   - coordonnées : ton adresse ; accepte et **Créer**.
-5. Dans **Audience** : ajoute ton adresse dans les **utilisateurs test**, puis
-   clique **Publier l'application** → **Confirmer**. Le statut doit être
-   **En production**.
-   *Important : en statut « Test », Google te déconnecte tous les 7 jours.*
-   Google affichera « application non validée » lors de l'autorisation : c'est
-   normal, c'est ta propre application (Paramètres avancés → Accéder à
-   calendrier-pc).
-6. **Clients** (ou **Identifiants**) → **Créer un client** → type
-   **Application de bureau** → nom `vdirsyncer` → **Créer** → **Télécharger le
-   JSON**.
-7. Range ce fichier ici (et nulle part dans git) :
+1. Open <https://console.cloud.google.com/> with your Google account.
+2. At the top, project menu → **New project** → name: `pc-calendar` →
+   **Create**, then select that project.
+3. Menu ☰ → **APIs & Services** → **Library** → search for **CalDAV API** →
+   **Enable**.
+4. Menu ☰ → **APIs & Services** → **OAuth consent screen** (or
+   "Google Auth Platform") → **Get started**:
+   - app name: `pc-calendar`, user support email: your own address;
+   - audience: **External**;
+   - contact information: your address; agree and click **Create**.
+5. Under **Audience**: add your address to the **test users**, then click
+   **Publish app** → **Confirm**. The status must read **In production**.
+   *Important: while the status is "Testing", Google signs you out every 7 days.*
+   During authorisation Google will warn that the app isn't verified: that's
+   expected, it's your own app (Advanced → Go to pc-calendar).
+6. **Clients** (or **Credentials**) → **Create client** → application type
+   **Desktop app** → name `vdirsyncer` → **Create** → **Download JSON**.
+7. Move that file here (and never into a git repository):
 
    ```bash
-   mkdir -p ~/.config/vdirsyncer && mv ~/Téléchargements/client_secret_*.json ~/.config/vdirsyncer/google-client.json
+   mkdir -p ~/.config/vdirsyncer && mv ~/Downloads/client_secret_*.json ~/.config/vdirsyncer/google-client.json
    ```
 
-## 2. Installer
+## 2. Install
 
 ```bash
 ~/dotfiles/z13/install-calendar.sh
 ```
 
-Le script installe vdirsyncer (mot de passe sudo), te demande ton adresse,
-ouvre le navigateur pour autoriser l'accès, puis te demande pour chaque agenda
-douteux s'il est à toi. Les agendas des autres (jours fériés, agendas partagés)
-sont en lecture seule, avec un cadenas dans le panneau.
+The script installs vdirsyncer (asks for your sudo password), asks for your
+Google address, opens your browser so you can grant access, then sorts your
+calendars: your own calendar is editable, holidays and other subscriptions are
+read-only, and for any other calendar it asks whether it's yours to edit.
+Read-only calendars (holidays, calendars shared by others) show a padlock in
+the panel, and local changes to them are undone at the next sync.
 
-## Dépannage
+It also writes the khal config and enables a systemd user timer
+(`calendar-sync.timer`) that syncs every 5 minutes.
 
-- **« Reconnect Google »** en bas du panneau : l'autorisation a expiré ou a été
-  retirée. Lance `~/dotfiles/z13/install-calendar.sh --reconnect`.
-- **« Offline »** : pas de réseau ; tes modifications partent à la prochaine
-  synchro réussie.
-- **« 1 change replaced by Google — copy kept »** : le même événement a été
-  modifié sur le PC et ailleurs ; la version de Google a gagné, la tienne est
-  dans `~/.local/share/calendars/conflicts/`.
-- Synchro à la main : `python3 ~/.config/quickshell/utils/calendar_helper.py sync`
-  (ou clic sur l'état de synchro en bas du panneau).
-- Nouvel agenda créé sur Google : relance `install-calendar.sh`.
+## Troubleshooting
+
+- **"Reconnect Google"** at the bottom of the panel: the authorisation expired
+  or was revoked. Run `~/dotfiles/z13/install-calendar.sh --reconnect`.
+- **"Offline"**: no network; your changes go out at the next successful sync.
+- **"1 change replaced by Google — copy kept"**: the same event was edited on
+  the PC and somewhere else; Google's version won, and yours is saved in
+  `~/.local/share/calendars/conflicts/`.
+- Manual sync: `python3 ~/.config/quickshell/utils/calendar_helper.py sync`
+  (or click the sync status at the bottom of the panel).
+- New calendar created on Google: run `install-calendar.sh` again.

@@ -49,7 +49,7 @@ New to dotfiles? Follow the **[step-by-step guide](INSTALL.md)**: it explains ev
 In short: install the packages, clone this repository, link five folders into `~/.config`, pick your keyboard layout, run the Z13 scripts you want, then log into the **Niri** session.
 
 > [!WARNING]
-> The `z13/install-*.sh` scripts use sudo and write to `/etc`. Each one is short: read it before running it. The niri config comments and the `z13/` scripts are in French.
+> The `z13/install-*.sh` scripts use sudo and write to `/etc`. Each one is short: read it before running it.
 
 ### What runs what
 

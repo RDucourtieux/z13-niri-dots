@@ -158,10 +158,10 @@ Lib.Card {
         onRightClicked: root.batteryToggleRequested()
       }
 
-      // 3b. Mode éco (lib/EcoMode.qml) : 60 Hz, clavier éteint, luminosité, power-saver
+      // 3b. Eco mode (lib/EcoMode.qml): 60 Hz, keyboard off, brightness, power-saver
       FitButton {
         icon: "eco.svg"
-        label: Lib.EcoMode.on ? "Éco on" : "Éco"
+        label: Lib.EcoMode.on ? "Eco on" : "Eco"
         active: Lib.EcoMode.on
         onClicked: Lib.EcoMode.toggle()
       }

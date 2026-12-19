@@ -3,9 +3,10 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 
-// Applique à chaud les réglages Écran et veille / Z13 du panneau (lib/Configuration.qml) :
-// fréquence et VRR de l'écran interne (sauf en mode éco), relance de la veille quand un délai
-// change, vitre et gestes tués ou relancés. Créé par lib/EcoMode.qml, qui vit dès le démarrage.
+// Live-applies the panel's Display and idle / Z13 settings (lib/Configuration.qml):
+// refresh rate and VRR of the internal screen (except in eco mode), restarts the idle daemon
+// when a timeout changes, kills or restarts the lightbar and gestures. Created by lib/EcoMode.qml,
+// which lives from startup.
 Scope {
     id: root
 
@@ -14,7 +15,7 @@ Scope {
         Qt.resolvedUrl("../utils/display.sh").toString().replace(/^file:\/\//, "")
     readonly property string niriScripts: home + "/.config/niri/scripts"
 
-    // fréquences proposées par le panneau (résolution courante)
+    // refresh rates offered by the panel (current resolution)
     property var rates: [60, 180]
 
     function applyDisplay() {
@@ -27,8 +28,8 @@ Scope {
         Quickshell.execDetached(["bash", root.niriScripts + "/idle-surface.sh"])
     }
 
-    // le script éteint la vitre et sort si le réglage est coupé. Les motifs de pkill
-    // commencent par l'interpréteur : sinon ils visent aussi ce bash -c, qui se tuerait.
+    // the script turns the lightbar off and exits if the setting is off. The pkill patterns
+    // start with the interpreter: otherwise they would also match this bash -c, which would kill itself.
     function restartLightbar() {
         Quickshell.execDetached(["bash", "-c",
             "pkill -f '^python3 [^ ]*/niri/scripts/lightbar\\.py'; sleep 0.3; exec python3 '" + root.niriScripts + "/lightbar.py'"])
@@ -40,7 +41,7 @@ Scope {
             (on ? "exec bash '" + root.niriScripts + "/gestures.sh'" : "true")])
     }
 
-    // appelé par EcoMode une fois son état connu (démarrage, après chaque bascule)
+    // called by EcoMode once its state is known (startup, after each toggle)
     function ecoSettled() { applyDisplay() }
 
     function refreshRates() { if (!ratesProc.running) ratesProc.running = true }

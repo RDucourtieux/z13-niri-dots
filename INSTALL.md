@@ -223,7 +223,7 @@ niri arranges windows in **columns that scroll sideways**: a new window opens to
 
 - **Login screen matching the lock screen** (SDDM only): `sudo ./sddm/install-surface.sh`
 - **Saturnian cursors**: `./cursor/install.sh`, then set `xcursor-theme "Saturnian-Night"` in `cfg/misc.kdl`.
-- **Google Calendar in the hub**: follow `z13/calendar/GUIDE.md` (in French), then run `./z13/install-calendar.sh`.
+- **Google Calendar in the hub**: follow `z13/calendar/GUIDE.md`, then run `./z13/install-calendar.sh`.
 - **Fingerprint unlock**: `sudo pacman -S fprintd`, then `fprintd-enroll`.
 
 The light theme is disabled for now: it hasn't been checked on niri yet.

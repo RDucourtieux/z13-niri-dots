@@ -22,8 +22,8 @@ ids="$(python3 "$here/../../../z13/calendar/discover-ids.py" gcal_own <<'OUT'
 Discovering collections for pair google_own
 gcal_own:
   - "me@gmail.com"
-  - "fr.french#holiday@group.v.calendar.google.com" ("Jours fériés en France")
-info:   - "x@group.calendar.google.com" ("Famille")
+  - "fr.french#holiday@group.v.calendar.google.com" ("Holidays in France")
+info:   - "x@group.calendar.google.com" ("Family")
 local_own:
   - "old-local"
 OUT

@@ -1,15 +1,15 @@
-// Raccourcis propres à la session surface-dots (inclus par config.kdl).
+// Keybindings specific to the surface-dots session (included by config.kdl).
 binds {
     // --- Shell (qs ipc call shell …) ---
-    Mod+Space        hotkey-overlay-title="Lanceur d'applications" { spawn "qs" "ipc" "call" "shell" "drawer"; }
-    Mod+CTRL+Return  hotkey-overlay-title="Lanceur d'applications" { spawn "qs" "ipc" "call" "shell" "drawer"; }
-    Mod+S            hotkey-overlay-title="Hub (réglages rapides)" { spawn "qs" "ipc" "call" "shell" "hub"; }
-    XF86Launch3      hotkey-overlay-title="Panneau Z13 (touche ROG)" { spawn "qs" "ipc" "call" "shell" "z13"; }
-    Mod+Slash        hotkey-overlay-title="Panneau Z13" { spawn "qs" "ipc" "call" "shell" "z13"; }
-    Mod+ALT+L        allow-when-locked=true hotkey-overlay-title="Verrouiller" { spawn "~/.config/quickshell/lock/bin/lock"; }
-    Mod+Shift+Q      hotkey-overlay-title="Menu d'alimentation" { spawn-sh "niri msg layers | grep -q power-menu || qs -p ~/.config/quickshell/utils/PowerMenu.qml"; }
+    Mod+Space        hotkey-overlay-title="App launcher" { spawn "qs" "ipc" "call" "shell" "drawer"; }
+    Mod+CTRL+Return  hotkey-overlay-title="App launcher" { spawn "qs" "ipc" "call" "shell" "drawer"; }
+    Mod+S            hotkey-overlay-title="Hub (quick settings)" { spawn "qs" "ipc" "call" "shell" "hub"; }
+    XF86Launch3      hotkey-overlay-title="Z13 panel (ROG key)" { spawn "qs" "ipc" "call" "shell" "z13"; }
+    Mod+Slash        hotkey-overlay-title="Z13 panel" { spawn "qs" "ipc" "call" "shell" "z13"; }
+    Mod+ALT+L        allow-when-locked=true hotkey-overlay-title="Lock" { spawn "~/.config/quickshell/lock/bin/lock"; }
+    Mod+Shift+Q      hotkey-overlay-title="Power menu" { spawn-sh "niri msg layers | grep -q power-menu || qs -p ~/.config/quickshell/utils/PowerMenu.qml"; }
 
-    // --- Son et médias (OSD du shell) ---
+    // --- Sound and media (shell OSD) ---
     XF86AudioRaiseVolume  allow-when-locked=true { spawn "~/.config/hypr/scripts/audiocontrol.sh" "i"; }
     XF86AudioLowerVolume  allow-when-locked=true { spawn "~/.config/hypr/scripts/audiocontrol.sh" "d"; }
     XF86AudioMute         allow-when-locked=true { spawn "~/.config/hypr/scripts/audiocontrol.sh" "m"; }
@@ -20,13 +20,13 @@ binds {
     XF86AudioPrev         allow-when-locked=true { spawn "playerctl" "previous"; }
     XF86AudioStop         allow-when-locked=true { spawn "playerctl" "stop"; }
 
-    // --- Luminosité (OSD du shell) ---
+    // --- Brightness (shell OSD) ---
     XF86MonBrightnessUp   allow-when-locked=true { spawn "~/.config/hypr/scripts/brightnesscontrol.sh" "i"; }
     XF86MonBrightnessDown allow-when-locked=true { spawn "~/.config/hypr/scripts/brightnesscontrol.sh" "d"; }
 }
 
-// Contour des fenêtres comme surface-dots (Everforest) : bordure fine verte sur
-// la fenêtre active, grise sinon, coins de 7 px.
+// Window borders like surface-dots (Everforest): thin green border on the
+// active window, grey otherwise, 7 px corners.
 layout {
     focus-ring { off; }
     border {
@@ -43,7 +43,7 @@ window-rule {
     clip-to-geometry true
 }
 
-// Couleurs des bordures suivant le thème du shell (fond d'écran si « Use wallpaper
-// colours » est activé), écrites par ~/.config/quickshell/utils/niri-colors.sh.
-// En dernier pour remplacer les couleurs ci-dessus ; absent = couleurs ci-dessus.
+// Border colours that follow the shell theme (taken from the wallpaper when "Use
+// wallpaper colours" is on), written by ~/.config/quickshell/utils/niri-colors.sh.
+// Included last so it overrides the colours above; if missing, those are used.
 include optional=true "~/.local/state/niri/theme-colors.kdl"

@@ -1,5 +1,5 @@
 // ────────────── Startup Applications ──────────────
 // https://github.com/YaLTeR/niri/wiki/Configuration:-Miscellaneous#spawn-sh-at-startup
 
-    spawn-at-startup "~/.config/niri/scripts/autorotate.sh" // Rotation auto de l'écran (iio-sensor-proxy)
-    spawn-at-startup "~/.config/niri/scripts/osk.sh" "--start" // Clavier virtuel wvkbd, caché (Mod+Alt+K)
+    spawn-at-startup "~/.config/niri/scripts/autorotate.sh" // Screen auto-rotation (iio-sensor-proxy)
+    spawn-at-startup "~/.config/niri/scripts/osk.sh" "--start" // wvkbd on-screen keyboard, hidden (Mod+Alt+K)

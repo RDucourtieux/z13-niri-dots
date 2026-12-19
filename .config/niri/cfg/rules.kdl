@@ -10,7 +10,7 @@
         }
     }
 
-    // Terminal à 50% de largeur (le reste s'ouvre à 100%, cf. layout.kdl)
+    // Terminal at 50% width (everything else opens at 100%, see layout.kdl)
     window-rule {
         match app-id="^Alacritty$"
         default-column-width { proportion 0.5; }
@@ -30,7 +30,7 @@
     }
 
 
-    // VRR à la demande : jeux Steam, gamescope et lecteurs vidéo
+    // On-demand VRR: Steam games, gamescope and video players
     window-rule {
         match app-id=r#"^steam_app_"#
         match app-id="gamescope"

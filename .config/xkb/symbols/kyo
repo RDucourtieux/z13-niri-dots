@@ -1,14 +1,14 @@
-// Disposition US + accents français
-//   AltGr + lettre                   -> accent aigu        (é á í ó ú, ç)
-//   Copilot + lettre                 -> accent grave       (è à ì ò ù)
-//   AltGr + Copilot + lettre         -> accent circonflexe (ê â î ô û)
-//   Shift + AltGr + Copilot + lettre -> tréma              (ë ä ï ö ü ÿ)
-//   Shift + AltGr / Shift + Copilot  -> majuscule (É È ...)
-//   Verr. Maj + combinaison          -> majuscule de n'importe quel accent (Ê Ë ...)
+// US layout + French accents
+//   AltGr + letter                   -> acute accent      (é á í ó ú, ç)
+//   Copilot + letter                 -> grave accent      (è à ì ò ù)
+//   AltGr + Copilot + letter         -> circumflex        (ê â î ô û)
+//   Shift + AltGr + Copilot + letter -> diaeresis         (ë ä ï ö ü ÿ)
+//   Shift + AltGr / Shift + Copilot  -> uppercase (É È ...)
+//   Caps Lock + combination          -> uppercase of any accent (Ê Ë ...)
 //
-// La touche Copilot envoie Shift+Super+F23 : keyd (/etc/keyd/default.conf)
-// la transforme en Super droit (<RWIN>), qui devient ici le modificateur Level5.
-// Type SEMIALPHABETIC : Verr. Maj est conservé et met en majuscule le caractère obtenu.
+// The Copilot key sends Shift+Super+F23: keyd (/etc/keyd/default.conf)
+// turns it into right Super (<RWIN>), which becomes the Level5 modifier here.
+// SEMIALPHABETIC type: Caps Lock is kept and uppercases the resulting character.
 
 default partial alphanumeric_keys modifier_keys
 xkb_symbols "basic" {
@@ -17,7 +17,7 @@ xkb_symbols "basic" {
 
     name[Group1] = "English (US, accents AltGr/Copilot)";
 
-    // Copilot (remappée en Super droit par keyd) -> Level5
+    // Copilot (remapped to right Super by keyd) -> Level5
     replace key <RWIN> {
         type[Group1] = "ONE_LEVEL",
         symbols[Group1] = [ ISO_Level5_Shift ]

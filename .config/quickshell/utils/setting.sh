@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Lit un réglage du panneau (lib/usersettings.json) pour les scripts.
-#   setting.sh <clé> <défaut>   -> la valeur (true/false pour les booléens), ou le défaut
-# SETTINGS_FILE remplace le chemin (tests).
+# Reads a panel setting (lib/usersettings.json) for scripts.
+#   setting.sh <key> <default>   -> the value (true/false for booleans), or the default
+# SETTINGS_FILE replaces the path (tests).
 here="$(dirname "$(readlink -f "$0")")"
 file="${SETTINGS_FILE:-$here/../lib/usersettings.json}"
 python3 -I -c '

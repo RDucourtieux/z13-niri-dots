@@ -148,7 +148,7 @@ class Daemon:
 
 
 def enabled(path=SETTINGS):
-    """Panel setting "vitre qui suit le clavier" (lightbarFollow), on unless set to false."""
+    """Panel setting "window light follows the keyboard" (lightbarFollow), on unless set to false."""
     try:
         with open(path) as f:
             return json.load(f).get("lightbarFollow", True) is not False

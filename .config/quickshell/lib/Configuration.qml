@@ -102,7 +102,7 @@ Scope {
     // Shaders
     property string currentShader: "none"
 
-    // Écran et veille, mode éco, Z13 (lus aussi par les scripts via utils/setting.sh)
+    // Display and idle, eco mode, Z13 (also read by scripts through utils/setting.sh)
     property int    acRefreshHz: 180
     property bool   vrrOnDemand: true
     property int    idleDimMin: 4

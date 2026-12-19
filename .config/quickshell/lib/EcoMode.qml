@@ -3,9 +3,9 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 
-// Mode éco du Z13 (utils/eco-mode.sh) : 60 Hz, clavier éteint, luminosité
-// plafonnée, power-saver, ABM, selon la section Mode éco des réglages. Bouton dans
-// le dashboard ; brancher le chargeur le désactive (et remet tout comme avant).
+// Z13 eco mode (utils/eco-mode.sh): 60 Hz, keyboard off, capped brightness,
+// power-saver, ABM, as set in the Eco mode section of the settings. Button in
+// the dashboard; plugging in the charger turns it off (and restores everything).
 Scope {
     id: root
 
@@ -19,7 +19,7 @@ Scope {
     function run(action) {
         if (runProc.running) return
         root.busy = true
-        root.on = action === "on" || (action === "toggle" && !root.on)   // affiché tout de suite
+        root.on = action === "on" || (action === "toggle" && !root.on)   // shown right away
         runProc.command = ["bash", root.script, action]
         runProc.running = true
     }
@@ -39,7 +39,7 @@ Scope {
         onExited: { root.busy = false; root.refresh() }
     }
 
-    // chargeur branché -> mode éco coupé (case « désactiver au branchement » du panneau)
+    // charger plugged in -> eco mode off (the panel's "Exit eco mode on AC" toggle)
     Connections {
         target: Battery
         function onPluggedChanged() {
