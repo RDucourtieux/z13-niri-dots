@@ -77,6 +77,7 @@ Pick the **Niri** session in your display manager. For the matching login screen
 
 - **Keyboard layout**: `cfg/input.kdl` uses a custom xkb layout, `kyo` (`.config/xkb/symbols/kyo`). It's US with accents: AltGr gives an acute accent, Copilot a grave one, both together a circumflex. Put `layout "us"` (or yours) there if you don't want it.
 - **Apps** in `cfg/keybinds.kdl`: Alacritty, Zen Browser, Nautilus, micro.
+- **Light theme**: disabled for now, it hasn't been checked on niri yet. Everything stays on the dark theme. To try it, set `lightThemeEnabled: true` in `.config/quickshell/lib/ThemeState.qml` and `LIGHT_THEME_ENABLED=1` in `.config/quickshell/utils/theme-mode.sh`.
 - **Display**: `cfg/display.kdl` sets `eDP-1` to 2560x1600@180 at scale 1.5, with on-demand VRR.
 
 ### Tests

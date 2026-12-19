@@ -302,6 +302,13 @@ fi
   # set_vscode_theme "Everforest $mode"
 }
 # SCRIPT EXECUTION
+# The light theme isn't checked on niri yet: set to 1 to allow it again
+# (and lightThemeEnabled in lib/ThemeState.qml).
+LIGHT_THEME_ENABLED=0
+if [ "$1" == "light" ] && [ "$LIGHT_THEME_ENABLED" != "1" ]; then
+  echo "light theme disabled (LIGHT_THEME_ENABLED in $0), staying on dark" >&2
+  set -- dark "${@:2}"
+fi
 if [ "$1" == "light" ]; then
   apply_theme "light" \
     "$THEME_LIGHT" \
