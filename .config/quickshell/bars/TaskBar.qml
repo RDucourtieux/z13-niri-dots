@@ -102,6 +102,11 @@ PanelWindow {
             taskbar.requestSurfaceToggle()
         }
 
+        // Same command as the Mod+Shift+Q bind (niri/cfg/shell-surface.kdl)
+        function openPowerMenu() {
+            Lib.Shell.det("niri msg layers | grep -q power-menu || qs -p ~/.config/quickshell/utils/PowerMenu.qml")
+        }
+
         property bool isDockMode: false
         property bool hasWindows: false
         property int activeWsId: { Lib.NiriService.revision; return Lib.NiriService.activeIdx(taskbar.screen?.name ?? "") }
@@ -722,14 +727,19 @@ PanelWindow {
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.rightMargin: 0
                 anchors.verticalCenterOffset: 5
-                width: dockBatteryArea.width
+                width: dockRightRow.width
                 height: 32
-                
-                
+
+
                 Behavior on opacity {
                     NumberAnimation { duration: 300; easing.type: Easing.OutQuart }
                 }
-                
+
+                Row {
+                id: dockRightRow
+                height: parent.height
+                spacing: 2
+
                 MouseArea {
                     id: dockBatteryArea
                     width: dockBatteryContent.width + 14
@@ -776,6 +786,32 @@ PanelWindow {
                             NumberAnimation { target: dockBatteryArea.parent; property: "opacity"; to: 1.0; duration: 500 }
                         }
                     }
+                }
+
+                // Power menu (lock, suspend, log out, reboot, shut down)
+                MouseArea {
+                    id: dockPowerArea
+                    width: 32
+                    height: parent.height
+                    hoverEnabled: true
+                    onClicked: taskbar.openPowerMenu()
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: 9
+                        color: parent.containsMouse
+                            ? (taskbar.isDarkMode ? "#18FFFFFF" : "#18000000")
+                            : "transparent"
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "󰐥"
+                            font.family: theme.iconFont
+                            font.pixelSize: 17
+                            color: pal.accent
+                        }
+                    }
+                }
                 }
             }
                                                          // Dock mode ends here
@@ -1390,10 +1426,6 @@ PanelWindow {
 
                         onXChanged: taskbar.scheduleHitRects()
                         onWidthChanged: taskbar.scheduleHitRects()
-                        // pillWrapper clips, and the row sits flush against its right
-                        // edge, so the hover scale needs room or it loses its corner
-                        Layout.rightMargin: 6
-                        
                         // Effects
                         scale: clockArea.pressed ? 0.82 : (clockHover.hovered ? 1.03 : 1.0)
                         Behavior on scale { Lib.SpringSnappy {} }
@@ -1457,6 +1489,17 @@ PanelWindow {
                         HoverHandler {
                             id: clockHover
                         }
+                    }
+
+                    // Power menu (lock, suspend, log out, reboot, shut down)
+                    TaskbarItem {
+                        // pillWrapper clips, and the row sits flush against its right
+                        // edge, so the hover scale needs room or it loses its corner
+                        Layout.rightMargin: 6
+                        icon: "󰐥"
+                        bgColor: pal.bg
+                        iconColor: pal.accent
+                        onClicked: taskbar.openPowerMenu()
                     }
                 }
             }
