@@ -25,3 +25,11 @@ function parse(text) {
     var p = String(text === undefined || text === null ? "" : text).trim()
     return _index(p) < 0 ? "" : p
 }
+
+// /sys/firmware/acpi/platform_profile -> profile name. Fn+F5 changes it in the
+// kernel at once; power-profiles-daemon only follows about 2 s later.
+function fromPlatform(text) {
+    var p = String(text === undefined || text === null ? "" : text).trim()
+    if (p === "quiet" || p === "low-power" || p === "cool") return "power-saver"
+    return p === "balanced" || p === "performance" ? p : ""
+}

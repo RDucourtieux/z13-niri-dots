@@ -13,10 +13,14 @@ Scope {
     readonly property string label: Profiles.label(profile)
     readonly property string icon: Profiles.icon(profile)
 
+    // when the shell itself last changed it: ThemeOSD only shows key changes (Fn+F5)
+    property double lastSetMs: 0
+
     function refresh() { if (!getProc.running) getProc.running = true }
 
     function set(p) {
         if (Profiles.parse(p) === "") return
+        root.lastSetMs = Date.now()
         root.profile = p                        // shown at once, corrected by refresh
         setProc.command = ["powerprofilesctl", "set", p]
         setProc.running = true

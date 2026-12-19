@@ -5,7 +5,7 @@ const path = require("node:path")
 
 const src = fs.readFileSync(path.join(__dirname, "../lib/PowerProfiles.js"), "utf8")
     .replace(/^\.pragma library\s*$/m, "")
-const P = new Function(src + "; return { OPTIONS, label, next, icon, parse }")()
+const P = new Function(src + "; return { OPTIONS, label, next, icon, parse, fromPlatform }")()
 
 test("names match the Z13 panel selector", () => {
     assert.deepStrictEqual(P.OPTIONS, [
@@ -33,4 +33,13 @@ test("parse keeps only real profiles from powerprofilesctl get", () => {
     assert.strictEqual(P.parse("  power-saver "), "power-saver")
     assert.strictEqual(P.parse(""), "")
     assert.strictEqual(P.parse("Error: daemon not running"), "")
+})
+
+test("the kernel's platform_profile (changed at once by Fn+F5) maps to a profile", () => {
+    assert.strictEqual(P.fromPlatform("quiet\n"), "power-saver")
+    assert.strictEqual(P.fromPlatform("low-power"), "power-saver")
+    assert.strictEqual(P.fromPlatform("balanced\n"), "balanced")
+    assert.strictEqual(P.fromPlatform("performance"), "performance")
+    assert.strictEqual(P.fromPlatform(""), "")
+    assert.strictEqual(P.fromPlatform("custom"), "")
 })

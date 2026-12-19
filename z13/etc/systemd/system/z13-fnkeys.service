@@ -1,0 +1,14 @@
+[Unit]
+Description=ROG Flow Z13 keyboard: Fn+F12 airplane, Fn+Esc Fn lock, Fn+F10 touchpad
+Documentation=file:///usr/local/lib/z13/z13-fnkeys.py
+
+[Service]
+ExecStart=/usr/bin/python3 /usr/local/lib/z13/z13-fnkeys.py
+Restart=always
+RestartSec=2
+StateDirectory=z13-fnkeys
+RuntimeDirectory=z13-fnkeys
+RuntimeDirectoryMode=0755
+
+[Install]
+WantedBy=multi-user.target

@@ -4,8 +4,11 @@ binds {
     Mod+Space        hotkey-overlay-title="App launcher" { spawn "qs" "ipc" "call" "shell" "drawer"; }
     Mod+CTRL+Return  hotkey-overlay-title="App launcher" { spawn "qs" "ipc" "call" "shell" "drawer"; }
     Mod+S            hotkey-overlay-title="Hub (quick settings)" { spawn "qs" "ipc" "call" "shell" "hub"; }
-    XF86Launch3      hotkey-overlay-title="Z13 panel (ROG key)" { spawn "qs" "ipc" "call" "shell" "z13"; }
+    // ROG key (Fn+Space): KEY_PROG1, turned into F16 = XF86Launch7 by keyd (z13/etc/keyd/default.conf)
+    XF86Launch7      hotkey-overlay-title="Z13 panel (ROG key)" { spawn "qs" "ipc" "call" "shell" "z13"; }
     Mod+Slash        hotkey-overlay-title="Z13 panel" { spawn "qs" "ipc" "call" "shell" "z13"; }
+    // Fn+F9 sends Super+P: extend / external only / laptop only, like Win+P
+    Mod+P            hotkey-overlay-title="Screens: extend / external / laptop (Fn+F9)" { spawn "~/.config/niri/scripts/display-mode.py"; }
     Mod+ALT+L        allow-when-locked=true hotkey-overlay-title="Lock" { spawn "~/.config/quickshell/lock/bin/lock"; }
     Mod+Shift+Q      hotkey-overlay-title="Power menu" { spawn-sh "niri msg layers | grep -q power-menu || qs -p ~/.config/quickshell/utils/PowerMenu.qml"; }
 

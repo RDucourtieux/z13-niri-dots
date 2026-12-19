@@ -89,7 +89,8 @@ In short: install the packages, clone this repository, link five folders into `~
 | swayidle | dims, locks and suspends when idle |
 | cliphist | clipboard history |
 | wvkbd · iio-sensor-proxy | on-screen keyboard and auto-rotation in tablet mode |
-| asusd (asusctl) · keyd | keyboard backlight colour, Copilot key |
+| asusd (asusctl) · keyd | keyboard backlight colour, Copilot and ROG keys |
+| z13-fnkeys (`z13/fnkeys/`) | Fn+F12 airplane mode, Fn+Esc Fn lock, Fn+F10 touchpad: keys the kernel drops |
 | vdirsyncer · khal | Google Calendar sync (optional) |
 
 ## Things you will want to change

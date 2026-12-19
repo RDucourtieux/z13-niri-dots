@@ -54,7 +54,7 @@ mkdir -p ~/config-backup
 for d in niri quickshell hypr rofi xkb; do [ -e ~/.config/$d ] && mv ~/.config/$d ~/config-backup/; done
 for d in niri quickshell hypr rofi xkb; do ln -s ~/z13-niri-dots/.config/$d ~/.config/$d; done
 ./z13/install-gestures.sh && ./z13/install-lightbar.sh && ./z13/install-panel-power.sh
-./z13/install-power-key.sh && ./z13/install-lid-holdoff.sh
+./z13/install-power-key.sh && ./z13/install-lid-holdoff.sh && ./z13/install-fnkeys.sh
 niri validate
 ```
 
@@ -160,6 +160,7 @@ Each script below sets up one thing, asks for your password (it writes system fi
 ./z13/install-panel-power.sh   # eco mode can lower the screen's power use
 ./z13/install-power-key.sh     # power key suspends cleanly (no suspend loop)
 ./z13/install-lid-holdoff.sh   # back to sleep after 5 s if woken with the lid closed
+./z13/install-fnkeys.sh        # Fn+F12 airplane mode, Fn+Esc Fn lock, Fn+F10 touchpad
 ```
 
 What each one writes:
@@ -171,6 +172,7 @@ What each one writes:
 | `install-panel-power.sh` | `/etc/udev/rules.d/70-z13-panel-power.rules` |
 | `install-power-key.sh` | `/etc/systemd/logind.conf.d/z13-power-key.conf` |
 | `install-lid-holdoff.sh` | `/etc/systemd/logind.conf.d/z13-lid-holdoff.conf` |
+| `install-fnkeys.sh` | `/etc/systemd/system/z13-fnkeys.service` and `/usr/local/lib/z13/z13-fnkeys.py` (the kernel drops these three keys; the service reads them on the keyboard itself) |
 
 Two more fixes have no script yet:
 
@@ -178,10 +180,12 @@ Two more fixes have no script yet:
 # Right speaker silent after waking up: reloads the amplifier driver when it fails
 sudo install -Dm755 z13/etc/systemd/system-sleep/z13-cs35l41-fix /usr/lib/systemd/system-sleep/z13-cs35l41-fix
 
-# Only if you kept the "kyo" layout: turns the Copilot key into the accent key.
+# keyd: makes the ROG key (Fn+Space) open the Z13 panel, and, with the "kyo"
+# layout, turns the Copilot key into the accent key.
 # Careful: this replaces any /etc/keyd/default.conf you already have.
 sudo install -Dm644 z13/etc/keyd/default.conf /etc/keyd/default.conf
 sudo systemctl enable --now keyd
+sudo keyd reload   # if keyd was already running
 ```
 
 ### 7. Log in
@@ -275,6 +279,8 @@ mv ~/config-backup/* ~/.config/ 2>/dev/null
 sudo rm -f /etc/udev/rules.d/70-z13-{touchscreen,lightbar,panel-power}.rules \
   /etc/systemd/logind.conf.d/z13-{power-key,lid-holdoff}.conf \
   /usr/lib/systemd/system-sleep/z13-cs35l41-fix
+sudo systemctl disable --now z13-fnkeys.service 2>/dev/null
+sudo rm -f /etc/systemd/system/z13-fnkeys.service /usr/local/lib/z13/z13-fnkeys.py
 sudo udevadm control --reload && sudo systemctl reload systemd-logind
 ```
 
