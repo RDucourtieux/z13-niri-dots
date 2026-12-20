@@ -5,3 +5,5 @@ pub mod gesture;
 pub mod visibility;
 pub mod keymap;
 pub mod route;
+pub mod theme;
+pub mod render;
