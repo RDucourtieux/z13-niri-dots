@@ -158,6 +158,20 @@ test("workspaceTargets: window's output, by idx, name as ref, current marked", (
     assert.deepStrictEqual(N.workspaceTargets(s, 99), [])
 })
 
+test("workspaceTargets: ref is the position, even when a name says otherwise", () => {
+    // niri reads a numeric reference as a position: after move-workspace-up/down
+    // the workspace named "3" can sit at idx 1
+    let s = N.empty()
+    s = N.reduce(s, { WorkspacesChanged: { workspaces: [
+        ws(13, 1, "eDP-1", { name: "3" }), ws(11, 2, "eDP-1", { name: "1" }),
+    ] } })
+    s = N.reduce(s, { WindowsChanged: { windows: [win(5, 11)] } })
+    assert.deepStrictEqual(N.workspaceTargets(s, 5), [
+        { idx: 1, ref: "1", current: false },
+        { idx: 2, ref: "2", current: true },
+    ])
+})
+
 test("moveToWorkspaceArgs moves one window without following it", () => {
     assert.deepStrictEqual(N.moveToWorkspaceArgs(5, "2"),
         ["niri", "msg", "action", "move-window-to-workspace", "--window-id", "5", "--focus", "false", "2"])

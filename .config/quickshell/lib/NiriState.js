@@ -170,7 +170,8 @@ function windowWidthArgs(fraction, id, floating) {
 }
 
 // Workspace row of the window menu: the workspaces of the window's output, by idx.
-// ref is what move-window-to-workspace is given: the name if any, else the idx.
+// ref is what move-window-to-workspace is given: always the idx, since niri reads
+// any numeric reference as a position (a workspace named "3" may sit at idx 1).
 function workspaceTargets(state, windowId) {
     const win = state.windows[windowId]
     const home = win && state.workspaces[win.workspace_id]
@@ -179,7 +180,7 @@ function workspaceTargets(state, windowId) {
     for (const id in state.workspaces) {
         const w = state.workspaces[id]
         if (w.output !== home.output) continue
-        out.push({ idx: w.idx, ref: w.name ? String(w.name) : String(w.idx), current: w.id === home.id })
+        out.push({ idx: w.idx, ref: String(w.idx), current: w.id === home.id })
     }
     return out.sort((a, b) => a.idx - b.idx)
 }
