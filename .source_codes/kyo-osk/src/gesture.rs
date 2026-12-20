@@ -19,6 +19,11 @@ pub const CURSOR_STEP: f32 = 14.0;
 pub const WORD_STEP: f32 = 40.0;
 /// Downward travel, in keyboard heights, that hides the keyboard.
 pub const HIDE_DRAG: f32 = 0.5;
+/// A touch landing this close to the left or right screen edge may be an edge
+/// swipe (touchd's 8 mm): Backspace waits for the lift, and sliding inward
+/// EDGE_SWIPE_PX (touchd's 15 mm) makes the touch do nothing.
+pub const EDGE_PX: f32 = 48.0;
+pub const EDGE_SWIPE_PX: f32 = 90.0;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
@@ -62,6 +67,10 @@ struct Touch {
     /// Space: cursor steps sent; Backspace: words deleted.
     steps: i32,
     next_repeat: Option<u32>,
+    /// Landed in the edge band (see EDGE_PX).
+    edge: bool,
+    /// Backspace has deleted something already.
+    fired: bool,
 }
 
 #[derive(Debug, Default)]
@@ -79,15 +88,18 @@ impl Gestures {
     pub fn down(&mut self, id: i32, x: f32, y: f32, t: u32, l: &Layout) -> Out {
         self.touches.retain(|tc| tc.id != id);
         let Some(key) = l.hit(x, y) else { return (vec![], vec![]) };
+        let edge = x < EDGE_PX || x > l.width - EDGE_PX;
         let (mode, actions, next_repeat) = match l.keys[key].def.main {
             KeyAction::Special(Special::Space) => (Mode::Space, vec![], None),
             KeyAction::Special(Special::Backspace) => {
-                (Mode::Backspace, vec![Action::Backspace], Some(t + REPEAT_DELAY_MS))
+                let now = if edge { vec![] } else { vec![Action::Backspace] };
+                (Mode::Backspace, now, Some(t + REPEAT_DELAY_MS))
             }
             _ => (Mode::Key, vec![], None),
         };
+        let fired = !actions.is_empty();
         let long = mode == Mode::Key && !l.keys[key].def.accents.is_empty();
-        self.touches.push(Touch { id, key, x0: x, y0: y, x, y, t0: t, long, mode, steps: 0, next_repeat });
+        self.touches.push(Touch { id, key, x0: x, y0: y, x, y, t0: t, long, mode, steps: 0, next_repeat, edge, fired });
         (actions, vec![Feedback::Pressed(key)])
     }
 
@@ -99,6 +111,13 @@ impl Gestures {
         // a finger that travels is a slide, not a long press
         if tc.long && (dx.abs() > 0.3 * k.w || dy.abs() > 0.3 * k.h) {
             tc.long = false;
+        }
+        // an edge swipe that happens to start on a key: it is touchd's, not ours
+        if tc.edge && tc.mode != Mode::Dead && dx.abs() >= EDGE_SWIPE_PX {
+            tc.mode = Mode::Dead;
+            tc.long = false;
+            tc.next_repeat = None;
+            return (vec![], vec![Feedback::Released(tc.key)]);
         }
         if tc.mode != Mode::Dead && dy >= HIDE_DRAG * l.height {
             tc.mode = Mode::Dead;
@@ -116,7 +135,7 @@ impl Gestures {
                     actions.push(Action::Cursor(d));
                 }
             }
-            Mode::Backspace => {
+            Mode::Backspace if !tc.edge => {
                 let words = ((-dx) / WORD_STEP).floor().max(0.0) as i32;
                 while tc.steps < words {
                     tc.steps += 1;
@@ -132,7 +151,7 @@ impl Gestures {
                     feedback.push(Feedback::Accents(tc.key, k.def.accents.clone(), new));
                 }
             }
-            Mode::Key | Mode::Dead => {}
+            Mode::Key | Mode::Backspace | Mode::Dead => {}
         }
         (actions, feedback)
     }
@@ -142,7 +161,8 @@ impl Gestures {
         let tc = self.touches.remove(i);
         let k = &l.keys[tc.key];
         let action = match tc.mode {
-            Mode::Dead | Mode::Backspace => None,
+            Mode::Dead => None,
+            Mode::Backspace => (!tc.fired).then_some(Action::Backspace),
             Mode::Space => (tc.steps == 0).then(|| Action::Text(" ".into())),
             Mode::Accents(sel) => Some(Action::Text(k.def.accents[sel].to_string())),
             Mode::Key => Some(match (k.def.main, k.def.secondary) {
@@ -167,6 +187,7 @@ impl Gestures {
             }
             if let Some(due) = tc.next_repeat {
                 if t >= due {
+                    tc.fired = true;
                     actions.push(Action::Backspace);
                     tc.next_repeat = Some(due + REPEAT_MS);
                 }
@@ -346,6 +367,56 @@ mod tests {
         let (a, _) = g.motion(1, x, y + 0.55 * l.height, 100, &l);
         assert_eq!(a, vec![Action::Hide]);
         assert!(g.up(1, 150, &l).0.is_empty());
+    }
+
+    /// A finger near the screen's left or right edge, sliding inward like an edge swipe.
+    fn edge_swipe(g: &mut Gestures, l: &Layout, x0: f32, y: f32, dx: f32) -> Vec<Action> {
+        let mut out = g.down(1, x0, y, 0, l).0;
+        for i in 1..=10 {
+            out.extend(g.motion(1, x0 + dx * i as f32 / 10.0, y, i * 15, l).0);
+        }
+        out.extend(g.tick(160, l).0);
+        out.extend(g.up(1, 170, l).0);
+        out
+    }
+
+    #[test]
+    fn edge_swipe_from_backspace_deletes_nothing() {
+        let l = abc();
+        let (_, y) = centre(&l, s(Special::Backspace));
+        assert_eq!(edge_swipe(&mut Gestures::new(), &l, l.width - 10.0, y, -150.0), vec![]);
+    }
+
+    #[test]
+    fn edge_swipe_over_letters_types_nothing() {
+        let l = abc();
+        let (_, y) = centre(&l, c('p'));
+        assert_eq!(edge_swipe(&mut Gestures::new(), &l, l.width - 10.0, y, -150.0), vec![]);
+        let (_, y) = centre(&l, c('q'));
+        assert_eq!(edge_swipe(&mut Gestures::new(), &l, 6.0, y, 150.0), vec![]);
+    }
+
+    #[test]
+    fn taps_near_the_edge_still_type() {
+        let l = abc();
+        let mut g = Gestures::new();
+        let (_, y) = centre(&l, c('p'));
+        g.down(1, l.width - 10.0, y, 0, &l);
+        assert_eq!(g.up(1, 80, &l).0, vec![text("p")]);
+        let (_, y) = centre(&l, s(Special::Backspace));
+        assert_eq!(g.down(2, l.width - 10.0, y, 100, &l).0, vec![]);
+        assert_eq!(g.up(2, 180, &l).0, vec![Action::Backspace]);
+    }
+
+    #[test]
+    fn backspace_held_near_the_edge_repeats() {
+        let l = abc();
+        let mut g = Gestures::new();
+        let (_, y) = centre(&l, s(Special::Backspace));
+        assert_eq!(g.down(1, l.width - 10.0, y, 0, &l).0, vec![]);
+        assert_eq!(g.tick(REPEAT_DELAY_MS, &l).0, vec![Action::Backspace]);
+        assert_eq!(g.tick(REPEAT_DELAY_MS + REPEAT_MS, &l).0, vec![Action::Backspace]);
+        assert_eq!(g.up(1, REPEAT_DELAY_MS + 70, &l).0, vec![]);
     }
 
     #[test]

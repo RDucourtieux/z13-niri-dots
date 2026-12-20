@@ -40,8 +40,7 @@ ACTIONS = {
     "left": ["qs", "ipc", "call", "shell", "drawer"],
 }
 PAD_RES = 12  # virtual touchpad units per mm
-# kyo-osk writes its visible height here (logical px, 0 when hidden)
-OSK_HEIGHT = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "kyo-osk-height")
+RUNTIME = os.environ.get("XDG_RUNTIME_DIR", "/tmp")   # kyo-osk and taskbar state files
 POINTER_MAX = 65535
 TOOLS = {1: E.BTN_TOOL_FINGER, 2: E.BTN_TOOL_DOUBLETAP, 3: E.BTN_TOOL_TRIPLETAP, 4: E.BTN_TOOL_QUADTAP}
 
@@ -160,15 +159,6 @@ def to_global(outputs, fx, fy):
     return (gx - x0) / max(1, x1 - x0), (gy - y0) / max(1, y1 - y0)
 
 
-def keyboard_height():
-    """kyo-osk's visible height in logical px; 0 when hidden, absent or unreadable."""
-    try:
-        with open(OSK_HEIGHT) as f:
-            return max(0, int(f.read().strip()))
-    except (OSError, ValueError):
-        return 0
-
-
 class Out:
     def __init__(self, screen, pad, pointer, tr):
         self.screen, self.pad, self.pointer, self.tr = screen, pad, pointer, tr
@@ -183,10 +173,8 @@ class Out:
     def on_keyboard(self, fx, fy):
         """True on kyo-osk's keys (bottom of the internal screen)."""
         o = self.tr.outputs.get(OUTPUT)
-        h = keyboard_height()
-        if not o or not h:
-            return False
-        return fy >= 1 - h / o["height"]
+        band = T.kyo_osk_band(RUNTIME, o["height"]) if o else None
+        return band is not None and band[0] <= fy < band[1]
 
     def right_click(self, fx, fy):
         gx, gy = to_global(self.tr.outputs, fx, fy)

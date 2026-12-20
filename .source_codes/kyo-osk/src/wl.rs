@@ -86,8 +86,9 @@ pub struct App {
     im_serial: u32,
     im_pending: Option<bool>,
     im_active: bool,
-    surrounding: Option<(String, u32)>,
-    pending_surrounding: Option<(String, u32)>,
+    /// Text around the cursor: text, cursor, anchor (byte offsets).
+    surrounding: Option<(String, u32, u32)>,
+    pending_surrounding: Option<(String, u32, u32)>,
     vk: Option<ZwpVirtualKeyboardV1>,
     /// Modifiers the virtual keyboard holds down right now.
     vk_mods: u32,
@@ -104,6 +105,8 @@ pub struct App {
     pub headroom: f32,
     /// How far the surface sits below its resting place (slide animation), logical px.
     offset: i32,
+    /// Whether the surface reserves its band (false while hiding).
+    reserving: bool,
 
     pub queue: VecDeque<Input>,
 }
@@ -145,6 +148,7 @@ impl App {
             kbd_height: 0.0,
             headroom: 0.0,
             offset: 0,
+            reserving: true,
             queue: VecDeque::new(),
         })
     }
@@ -179,13 +183,21 @@ impl App {
         self.shown.as_ref().is_some_and(|s| s.configured)
     }
 
-    /// Slides the surface `px` below its resting place (negative bottom margin).
-    pub fn set_offset(&mut self, px: i32) {
+    /// Slides the surface `px` below its resting place. While `reserving`, the
+    /// band windows give up stays at the keyboard height (see slide.rs).
+    pub fn set_offset(&mut self, px: i32, reserving: bool) {
         self.offset = px;
+        self.reserving = reserving;
         if let Some(s) = &self.shown {
-            s.layer.set_margin(0, 0, -px, 0);
+            self.apply_geometry(&s.layer);
             s.layer.wl_surface().commit();
         }
+    }
+
+    fn apply_geometry(&self, layer: &LayerSurface) {
+        let (margin, zone) = kyo_osk::slide::layer_geometry(self.kbd_height as i32, self.offset, self.reserving);
+        layer.set_margin(0, 0, margin, 0);
+        layer.set_exclusive_zone(zone);
     }
 
     pub fn recompute_size(&mut self) {
@@ -211,9 +223,8 @@ impl App {
         let layer = self.layer_shell.create_layer_surface(qh, surface, Layer::Overlay, Some("kyo-osk"), self.output.as_ref());
         layer.set_anchor(Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT);
         layer.set_size(0, (self.kbd_height + self.headroom) as u32);
-        layer.set_exclusive_zone(self.kbd_height as i32);
         layer.set_keyboard_interactivity(KeyboardInteractivity::None);
-        layer.set_margin(0, 0, -self.offset, 0);
+        self.apply_geometry(&layer);
         let viewport = self.viewporter.as_ref().map(|v| v.get_viewport(layer.wl_surface(), qh, NoEvents));
         let fractional = self.fractional_manager.as_ref().map(|m| m.get_fractional_scale(layer.wl_surface(), qh, ScaleData));
         layer.commit();
@@ -225,7 +236,7 @@ impl App {
         self.recompute_size();
         if let Some(s) = &self.shown {
             s.layer.set_size(0, (self.kbd_height + self.headroom) as u32);
-            s.layer.set_exclusive_zone(self.kbd_height as i32);
+            self.apply_geometry(&s.layer);
             s.layer.commit();
         }
     }
@@ -291,14 +302,13 @@ impl Sink for App {
 
     fn delete_before(&mut self, n: u32) {
         // input-method lengths are bytes: only possible when the app told us the text
-        let bytes = self.surrounding.as_ref().and_then(|(text, cursor)| {
-            let before = text.get(..*cursor as usize)?;
-            let start = before.char_indices().rev().nth(n as usize - 1).map(|(i, _)| i)?;
-            Some((before.len() - start) as u32)
-        });
-        match (bytes, &self.im) {
-            (Some(b), Some(im)) => {
-                im.delete_surrounding_text(b, 0);
+        let range = self
+            .surrounding
+            .as_ref()
+            .and_then(|(text, cursor, anchor)| kyo_osk::route::delete_range(text, *cursor, *anchor, n));
+        match (range, &self.im) {
+            (Some((before, after)), Some(im)) => {
+                im.delete_surrounding_text(before, after);
                 im.commit(self.im_serial);
             }
             _ => {
@@ -498,7 +508,7 @@ impl Dispatch2<ZwpInputMethodV2, App> for ImData {
                 app.pending_surrounding = None;
             }
             Event::Deactivate => app.im_pending = Some(false),
-            Event::SurroundingText { text, cursor, .. } => app.pending_surrounding = Some((text, cursor)),
+            Event::SurroundingText { text, cursor, anchor } => app.pending_surrounding = Some((text, cursor, anchor)),
             Event::Done => {
                 app.im_serial = app.im_serial.wrapping_add(1);
                 if let Some(on) = app.im_pending.take() {

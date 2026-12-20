@@ -357,3 +357,49 @@ class Rotation(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class KeyboardBand(unittest.TestCase):
+    """Where kyo-osk's keys are, from the files it and the taskbar write."""
+
+    def setUp(self):
+        import tempfile
+        self.dir = tempfile.mkdtemp()
+        self.alive = lambda pid: pid == 4242
+
+    def write(self, name, text):
+        with open(os.path.join(self.dir, name), "w") as f:
+            f.write(text)
+
+    def band(self, h=1066):
+        return T.kyo_osk_band(self.dir, h, alive=self.alive)
+
+    def test_keys_sit_above_the_taskbar(self):
+        self.write("kyo-osk-height", "356"); self.write("kyo-osk.pid", "4242"); self.write("bar-bottom", "39")
+        top, bottom = self.band()
+        self.assertAlmostEqual(top, (1066 - 39 - 356) / 1066)
+        self.assertAlmostEqual(bottom, (1066 - 39) / 1066)
+
+    def test_no_taskbar_file_means_no_taskbar(self):
+        self.write("kyo-osk-height", "356"); self.write("kyo-osk.pid", "4242")
+        self.assertAlmostEqual(self.band()[1], 1.0)
+
+    def test_hidden_missing_or_garbage_is_no_keyboard(self):
+        self.write("kyo-osk.pid", "4242")
+        self.assertIsNone(self.band())
+        for text in ["0", "", "junk", "-5"]:
+            self.write("kyo-osk-height", text)
+            self.assertIsNone(self.band(), text)
+
+    def test_stale_file_from_a_dead_keyboard_is_ignored(self):
+        self.write("kyo-osk-height", "356")
+        self.assertIsNone(self.band())                     # no pid file
+        self.write("kyo-osk.pid", "999")                   # someone else / nobody
+        self.assertIsNone(self.band())
+
+    def test_pid_check_reads_the_process_name(self):
+        with open(f"/proc/{os.getpid()}/comm") as f:
+            me = f.read().strip()
+        self.assertTrue(T.pid_is(os.getpid(), me))
+        self.assertFalse(T.pid_is(os.getpid(), "kyo-osk"))
+        self.assertFalse(T.pid_is(2 ** 22 + 7, "kyo-osk"))

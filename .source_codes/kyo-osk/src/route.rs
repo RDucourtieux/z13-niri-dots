@@ -65,6 +65,11 @@ impl Router {
         }
     }
 
+    /// Ctrl is latched for the next key.
+    pub fn ctrl(&self) -> bool {
+        self.ctrl
+    }
+
     pub fn release_all(&mut self, sink: &mut dyn Sink) {
         if self.ctrl {
             self.ctrl = false;
@@ -89,6 +94,22 @@ impl Router {
             sink.key(code);
         }
     }
+}
+
+/// Bytes to delete before and after the cursor for one Backspace that removes
+/// `n` characters, or the selection when there is one (input-method-v2 lengths
+/// are bytes). None when the text cannot be trusted: the caller then sends a
+/// plain BackSpace key and lets the app decide.
+pub fn delete_range(text: &str, cursor: u32, anchor: u32, n: u32) -> Option<(u32, u32)> {
+    let (c, a) = (cursor as usize, anchor as usize);
+    if c > text.len() || a > text.len() || !text.is_char_boundary(c) || !text.is_char_boundary(a) {
+        return None;
+    }
+    if a != c {
+        return Some(if a < c { ((c - a) as u32, 0) } else { (0, (a - c) as u32) });
+    }
+    let bytes: usize = text[..c].chars().rev().take(n as usize).map(char::len_utf8).sum();
+    (bytes > 0).then_some((bytes as u32, 0))
 }
 
 #[cfg(test)]
@@ -190,5 +211,38 @@ mod tests {
         for s in [Special::Shift, Special::ExtraRow, Special::Hide, Special::Page(crate::layout::PageId::Sym)] {
             assert!(run(true, &[Action::Special(s)]).is_empty(), "{s:?}");
         }
+    }
+
+    #[test]
+    fn ctrl_latch_is_reported() {
+        let (k, mut sink, mut r) = (km(), FakeSink::default(), Router::new());
+        assert!(!r.ctrl());
+        r.handle(&Action::Special(Special::Ctrl), &k, &mut sink);
+        assert!(r.ctrl());
+        r.handle(&Action::Text("c".into()), &k, &mut sink);
+        assert!(!r.ctrl());
+    }
+
+    #[test]
+    fn delete_range_counts_bytes_before_the_cursor() {
+        // "hé|llo": é is 2 bytes
+        assert_eq!(delete_range("héllo", 3, 3, 1), Some((2, 0)));
+        assert_eq!(delete_range("héllo", 3, 3, 2), Some((3, 0)));
+        // fewer characters than asked
+        assert_eq!(delete_range("a", 1, 1, 3), Some((1, 0)));
+    }
+
+    #[test]
+    fn delete_range_removes_a_selection() {
+        assert_eq!(delete_range("hello world", 11, 6, 1), Some((5, 0)));
+        assert_eq!(delete_range("hello world", 6, 11, 1), Some((0, 5)));
+    }
+
+    #[test]
+    fn delete_range_refuses_what_it_cannot_trust() {
+        assert_eq!(delete_range("abc", 0, 0, 1), None); // nothing before the cursor
+        assert_eq!(delete_range("é", 1, 1, 1), None); // cursor inside a character
+        assert_eq!(delete_range("abc", 9, 9, 1), None); // cursor past the end
+        assert_eq!(delete_range("abc", 2, 9, 1), None); // anchor past the end
     }
 }

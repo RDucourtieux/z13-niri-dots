@@ -18,6 +18,8 @@ through Engine.frame():
 Positions handed to out.touchpad() are in mm, in screen (rotated) orientation.
 """
 
+import os
+
 EV_SYN, EV_KEY, EV_ABS = 0, 1, 3
 SYN_REPORT = 0
 BTN_TOUCH = 330
@@ -41,6 +43,39 @@ def follow_scale(view_width_mm):
     return PAD_MM_PER_VIEW_WIDTH / view_width_mm
 
 IDLE, HOLDING, PASS, GESTURE, DRAIN = range(5)
+
+
+def pid_is(pid, name):
+    """True if process `pid` is alive and called `name`."""
+    try:
+        with open(f"/proc/{pid}/comm") as f:
+            return f.read().strip() == name
+    except OSError:
+        return False
+
+
+def _read_int(path):
+    try:
+        with open(path) as f:
+            return int(f.read().strip())
+    except (OSError, ValueError):
+        return None
+
+
+def kyo_osk_band(runtime, screen_h, alive=lambda pid: pid_is(pid, "kyo-osk")):
+    """(top, bottom) of kyo-osk's keys, as fractions of the internal screen's height,
+    or None when no keyboard is on screen.
+    kyo-osk writes kyo-osk-height (logical px, 0 when hidden) and kyo-osk.pid; the
+    height only counts if that pid is alive (a crashed keyboard leaves its file).
+    It sits on top of the taskbar's reserved band, which the taskbar writes to
+    bar-bottom (logical px; missing = no bar)."""
+    height = _read_int(os.path.join(runtime, "kyo-osk-height"))
+    pid = _read_int(os.path.join(runtime, "kyo-osk.pid"))
+    if not height or height <= 0 or not screen_h or pid is None or not alive(pid):
+        return None
+    bar = max(0, _read_int(os.path.join(runtime, "bar-bottom")) or 0)
+    bottom = 1 - bar / screen_h
+    return (max(0.0, bottom - height / screen_h), bottom)
 
 
 def to_view(dx, dy, transform):

@@ -19,6 +19,21 @@ PanelWindow {
 
     Region { id: triggerRegion; item: triggerStrip }
 
+    // touchd needs to know where kyo-osk's keys are: the keyboard sits on top of
+    // the band this bar reserves on the internal screen (layer-shell counts the
+    // margin in the zone). Written to $XDG_RUNTIME_DIR/bar-bottom, 0 when gone.
+    readonly property bool onInternal: (screen?.name ?? "") === "eDP-1"
+    readonly property int bottomReserve: Math.max(0, WlrLayershell.exclusiveZone + margins.bottom)
+    function writeReserve(px) { if (onInternal) reserveFile.setText(String(px)) }
+    onBottomReserveChanged: writeReserve(bottomReserve)
+    onOnInternalChanged: writeReserve(bottomReserve)
+    Component.onDestruction: writeReserve(0)
+    FileView {
+        id: reserveFile
+        path: Quickshell.env("XDG_RUNTIME_DIR") + "/bar-bottom"
+        printErrors: false
+    }
+
 
     // -----------------------------------------------
     // SIGNALS
@@ -59,7 +74,7 @@ PanelWindow {
 
         onIsDockModeChanged: scheduleHitRects()
         onWidthChanged: scheduleHitRects()
-        Component.onCompleted: scheduleHitRects()
+        Component.onCompleted: { scheduleHitRects(); writeReserve(bottomReserve) }
 
         function screenRectOf(it) {
             if (!it || !taskbar.screen || it.width <= 0 || it.height <= 0)

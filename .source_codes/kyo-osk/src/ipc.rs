@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 pub const SOCKET: &str = "kyo-osk.sock";
 pub const VISIBLE_FILE: &str = "osk-visible";
 pub const HEIGHT_FILE: &str = "kyo-osk-height";
+/// Our pid while running: touchd trusts the height file only if it is alive.
+pub const PID_FILE: &str = "kyo-osk.pid";
 
 /// One command line: `show`, `hide`, `toggle`, `tablet on`, `tablet off`.
 pub fn parse(line: &str) -> Option<Event> {

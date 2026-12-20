@@ -216,6 +216,10 @@ impl Kbd {
             }
             Action::Special(Special::ExtraRow) => {
                 self.extra_row = !self.extra_row;
+                if !self.extra_row {
+                    // Ctrl's key is gone: do not leave it latched out of sight
+                    self.router.release_all(app);
+                }
                 self.release_fingers();
                 self.rebuild(app);
             }
@@ -261,7 +265,7 @@ impl Kbd {
         self.slide = Some(Slide { start, showing });
         if showing && !app.visible() {
             app.recompute_size();
-            app.set_offset(app.total_height() as i32);
+            app.set_offset(app.total_height() as i32, true);
             app.set_visible(&self.qh, true);
             self.rebuild(app);
         }
@@ -275,7 +279,7 @@ impl Kbd {
         let eased = 1.0 - (1.0 - p).powi(3);
         let on_screen = if s.showing { eased } else { 1.0 - eased };
         let showing = s.showing;
-        app.set_offset(((1.0 - on_screen) * app.total_height()).round() as i32);
+        app.set_offset(((1.0 - on_screen) * app.total_height()).round() as i32, showing);
         if p >= 1.0 {
             self.slide = None;
             if !showing {
@@ -305,6 +309,9 @@ impl Kbd {
         let mut pressed = self.pressed.clone();
         if self.shift || self.caps {
             pressed.extend(self.layout.keys.iter().filter(|k| k.def.main == KeyAction::Special(Special::Shift)).map(|k| k.id));
+        }
+        if self.router.ctrl() {
+            pressed.extend(self.layout.keys.iter().filter(|k| k.def.main == KeyAction::Special(Special::Ctrl)).map(|k| k.id));
         }
         let pm = self.renderer.draw(&self.layout, &pressed, self.overlay.as_ref(), &self.theme, app.scale(), app.headroom);
         app.present(pm.data(), pm.width(), pm.height());
@@ -372,6 +379,9 @@ fn run(tablet: bool) -> anyhow::Result<()> {
         .insert_source(Signals::new(&[Signal::SIGTERM, Signal::SIGINT])?, move |_, _, _| stop2.set(true))
         .map_err(|e| anyhow!("{e}"))?;
 
+    // from here on, any way out (error, panic) leaves the state files saying hidden
+    let _cleanup = Cleanup { runtime: kbd.runtime.clone(), sock: sock.clone() };
+    let _ = std::fs::write(kbd.runtime.join(ipc::PID_FILE), std::process::id().to_string());
     ipc::write_state(&kbd.runtime, false, 0);
     log::info!("kyo-osk ready (tablet mode {})", if tablet { "on" } else { "off" });
 
@@ -401,10 +411,24 @@ fn run(tablet: bool) -> anyhow::Result<()> {
     kbd.router.release_all(&mut app);
     app.set_visible(&qh, false);
     conn.flush()?;
-    ipc::write_state(&kbd.runtime, false, 0);
-    let _ = std::fs::remove_file(&sock);
     log::info!("stopped");
     Ok(())
+}
+
+/// Leaves nothing behind that says a keyboard is on screen: runs on a normal
+/// stop, an error return and a panic. (SIGKILL is covered by touchd checking
+/// that the pid in PID_FILE is alive.)
+struct Cleanup {
+    runtime: PathBuf,
+    sock: PathBuf,
+}
+
+impl Drop for Cleanup {
+    fn drop(&mut self) {
+        ipc::write_state(&self.runtime, false, 0);
+        let _ = std::fs::remove_file(self.runtime.join(ipc::PID_FILE));
+        let _ = std::fs::remove_file(&self.sock);
+    }
 }
 
 /// One client: read its line, queue the command, answer ok or an error.
