@@ -210,7 +210,7 @@ class Engine:
         elif self.state == GESTURE:
             self._gesture(t, n)
         elif self.state == DRAIN:
-            if set(self.ids) - before:       # a finger landed again: not a tap
+            if set(self.ids) - before or self._tap3_moved():   # not a tap after all
                 self.tap3 = None
             if n == 0:
                 self.state = IDLE
@@ -284,7 +284,21 @@ class Engine:
         self.sess_max, self.sess_start, self.last1 = 0, None, None
         self.tap3 = None
         slots = sorted(self.ids)
-        self.g = {"slots": slots, "c0": self._centroid(slots), "started": False, "t": t}
+        self.g = {"slots": slots, "c0": self._centroid(slots), "started": False, "t": t,
+                  "p0": {s: self.pos[s][:] for s in slots}}
+
+    def _tap3_moved(self):
+        """A finger of the gesture has travelled START_MM since it began (lifted ones
+        keep their last position): a swipe that lost a contact, not a tap."""
+        if not self.tap3:
+            return False
+        p0 = self.g["p0"]
+        for s in p0:
+            if s in self.pos:
+                dx, dy = self._mm((self.pos[s][0] - p0[s][0], self.pos[s][1] - p0[s][1]))
+                if (dx * dx + dy * dy) ** 0.5 >= START_MM:
+                    return True
+        return False
 
     def _tap3_start(self):
         """The fingers of a gesture that never moved start lifting: a 3-finger tap if
@@ -327,6 +341,7 @@ class Engine:
             if n > len(g["slots"]):          # 4th finger landing a little late
                 g["slots"] = sorted(self.ids)
                 g["c0"] = self._centroid(g["slots"])
+                g["p0"] = {s: self.pos[s][:] for s in g["slots"]}
                 return
             if n < len(g["slots"]):          # a finger left before anything happened
                 self._tap3_start()

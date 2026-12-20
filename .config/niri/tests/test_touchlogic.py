@@ -125,6 +125,23 @@ class ThreeFingerTap(unittest.TestCase):
         e.frame(0.10, frame(up(0), up(1), up(2), up(3), touch=0))
         self.assertEqual(out.menus, [])
 
+    def test_swipe_losing_a_finger_early_is_not_a_tap(self):
+        # touchscreens drop a contact during fast swipes: the other two still travel
+        e, out = engine()
+        self.three_down(e)
+        e.frame(0.03, frame(up(0)))
+        e.frame(0.10, frame(move(1, 150, 80), move(2, 170, 80)))
+        e.frame(0.20, frame(move(1, 180, 80), move(2, 200, 80)))
+        e.frame(0.25, frame(up(1), up(2), touch=0))
+        self.assertEqual(out.menus, [])
+
+    def test_swipe_moving_in_its_last_frame_is_not_a_tap(self):
+        e, out = engine()
+        self.three_down(e)
+        e.frame(0.03, frame(up(0)))
+        e.frame(0.15, frame(move(1, 160, 80), move(2, 180, 80), up(1), up(2), touch=0))
+        self.assertEqual(out.menus, [])
+
     def test_menu_needs_every_finger_up(self):
         e, out = engine()
         self.three_down(e)
