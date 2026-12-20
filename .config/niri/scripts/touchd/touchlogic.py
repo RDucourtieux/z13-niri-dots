@@ -5,6 +5,10 @@ through Engine.frame():
   * 1-2 fingers  -> forwarded to the virtual touchscreen (apps: scroll, zoom, tap...).
                    New touches are held back HOLD seconds, so the first fingers of a
                    3-finger gesture never reach the app as a tap.
+  * 1 still finger -> held back until it moves TAP_MM or lifts (then forwarded as is);
+                   still there after LONG seconds -> right click where it landed, and
+                   the app never sees that touch (like Windows' press and hold).
+                   out.long_press_ok() can turn this off for a spot (on-screen keyboard).
   * 3-4 fingers  -> never reach apps; once they have moved START_MM they drive a
                    virtual touchpad, so niri runs its own touchpad gestures (the view
                    follows the fingers). A lift or extra finger ends the gesture.
@@ -19,6 +23,8 @@ BTN_TOUCH = 330
 ABS_MT_SLOT, ABS_MT_POSITION_X, ABS_MT_POSITION_Y, ABS_MT_TRACKING_ID = 47, 53, 54, 57
 
 HOLD = 0.05           # s a new touch is held back, waiting for more fingers
+LONG = 0.5            # s a still finger must stay down to right click
+TAP_MM = 3.0          # travel that makes a held finger a drag / scroll instead
 START_MM = 6.0        # travel before a 3/4-finger gesture starts (also: no tap -> no middle click)
 EDGE_MM = 8.0         # width of the edge zones
 EDGE_SWIPE_MM = 15.0  # minimum travel of an edge swipe
@@ -49,15 +55,17 @@ def to_view(dx, dy, transform):
 
 class Engine:
     def __init__(self, out, size, res, transform=lambda: "Normal"):
-        """out: touchscreen(events), touchpad(fingers mm | []), action(edge)
+        """out: touchscreen(events), touchpad(fingers mm | []), action(edge),
+        long_press_ok(fx, fy) -> bool, right_click(fx, fy) (fx, fy: 0..1 of the rotated screen)
         size: raw (max_x, max_y); res: raw units per mm (x, y); transform(): niri transform."""
         self.out, self.res, self.transform = out, res, transform
         self.panel = (size[0] / res[0], size[1] / res[1])  # mm
         self.slot = 0
         self.ids = {}   # slot -> tracking id
-        self.pos = {}   # slot -> [x, y] raw
+        self.pos = {}   # slot -> [x, y] raw, last known (also for lifted slots)
         self.state = IDLE
         self.buf, self.buf_slot, self.until = [], 0, None
+        self.t0, self.long_ok = 0.0, False
         self.sess_max, self.sess_start, self.last1 = 0, None, None
         self.g = None
 
@@ -78,6 +86,16 @@ class Engine:
             return (y, w - x), (h, w)
         return (x, y), (w, h)
 
+    def _frac(self, p):
+        """Raw point -> (fx, fy), 0..1 across the rotated screen."""
+        (x, y), (w, h) = self._view_point(p)
+        return (min(1.0, max(0.0, x / w)), min(1.0, max(0.0, y / h)))
+
+    def _moved(self, p):
+        x0, y0 = self._mm(self.sess_start)
+        x1, y1 = self._mm(p)
+        return ((x1 - x0) ** 2 + (y1 - y0) ** 2) ** 0.5 >= TAP_MM
+
     def _centroid(self, slots):
         xs = [self.pos[s][0] for s in slots]
         ys = [self.pos[s][1] for s in slots]
@@ -89,8 +107,11 @@ class Engine:
 
     def tick(self, t):
         if self.state == HOLDING and t >= self.until:
-            self._flush()
-            self.state = PASS
+            if self.long_ok and self.sess_max == 1 and len(self.ids) == 1:
+                self._long_press()
+            else:
+                self._flush()
+                self.state = PASS
 
     def frame(self, t, events):
         self.tick(t)
@@ -109,7 +130,10 @@ class Engine:
                 self._start_gesture()
             else:
                 self.sess_max, self.sess_start = n, self.last1[:] if n == 1 else None
-                self.state, self.buf, self.buf_slot, self.until = HOLDING, [events], before_slot, t + HOLD
+                self.long_ok = n == 1 and bool(self.out.long_press_ok(*self._frac(self.sess_start)))
+                self.t0 = t
+                self.state, self.buf, self.buf_slot = HOLDING, [events], before_slot
+                self.until = t + (LONG if self.long_ok else HOLD)
         elif self.state == HOLDING:
             if n >= 3:
                 self.buf = []
@@ -119,6 +143,12 @@ class Engine:
                 if n == 0:
                     self._flush()
                     self._session_end()
+                elif self.sess_max >= 2:           # pinch / 2-finger scroll: usual short hold
+                    self.until = min(self.until, self.t0 + HOLD)
+                    self.tick(t)
+                elif self._moved(self.last1):      # a drag or a scroll, not a long press
+                    self._flush()
+                    self.state = PASS
         elif self.state == PASS:
             if n >= 3:
                 self._release(before)
@@ -142,12 +172,12 @@ class Engine:
             elif code == ABS_MT_TRACKING_ID:
                 if val < 0:
                     self.ids.pop(self.slot, None)
-                    self.pos.pop(self.slot, None)
                 else:
                     self.ids[self.slot] = val
-                    self.pos.setdefault(self.slot, [0, 0])
-            elif code in (ABS_MT_POSITION_X, ABS_MT_POSITION_Y) and self.slot in self.ids:
-                self.pos[self.slot][code - ABS_MT_POSITION_X] = val
+            elif code in (ABS_MT_POSITION_X, ABS_MT_POSITION_Y):
+                # Kept after the lift: the kernel does not resend an unchanged value,
+                # so the next touch in this slot may only report X or Y.
+                self.pos.setdefault(self.slot, [0, 0])[code - ABS_MT_POSITION_X] = val
 
     def _forward(self, events, slot):
         self.out.touchscreen([(EV_ABS, ABS_MT_SLOT, slot)] + list(events))
@@ -164,6 +194,13 @@ class Engine:
             ev += [(EV_ABS, ABS_MT_SLOT, s), (EV_ABS, ABS_MT_TRACKING_ID, -1)]
         ev += [(EV_KEY, BTN_TOUCH, 0), (EV_SYN, SYN_REPORT, 0)]
         self.out.touchscreen(ev)
+
+    def _long_press(self):
+        """The held finger never reaches the app: right click instead, then wait for the lift."""
+        self.out.right_click(*self._frac(self.sess_start))
+        self.buf, self.until = [], None
+        self.sess_max, self.sess_start, self.last1 = 0, None, None
+        self.state = DRAIN
 
     def _session_end(self):
         self.state = IDLE

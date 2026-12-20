@@ -50,9 +50,19 @@ class Out:
     def action(self, name):
         self.actions.append(name)
 
+    def long_press_ok(self, fx, fy):
+        return not self.no_long_press
+
+    def right_click(self, fx, fy):
+        self.clicks.append((round(fx, 3), round(fy, 3)))
+
+    clicks = None
+    no_long_press = False
+
 
 def engine(transform="Normal"):
     out = Out()
+    out.clicks = []
     return T.Engine(out, size=SIZE, res=RES, transform=lambda: transform), out
 
 
@@ -76,15 +86,33 @@ class Forwarding(unittest.TestCase):
         self.assertEqual(tracking_ids(out.ts), [5, -1])
         self.assertEqual(out.tp, [])
 
-    def test_held_touch_is_flushed_after_hold_time(self):
+    def test_one_finger_is_forwarded_once_it_moves(self):
         e, out = engine()
         e.frame(0.00, frame(down(0, 5, 100, 100), touch=1))
-        self.assertAlmostEqual(e.deadline(), T.HOLD)
-        e.tick(0.06)
+        e.tick(0.20)
+        self.assertEqual(out.ts, [])                       # still finger: maybe a long press
+        e.frame(0.21, frame(move(0, 101, 100)))
+        self.assertEqual(out.ts, [])                       # jitter is not a move
+        e.frame(0.22, frame(move(0, 110, 100)))
         self.assertEqual(tracking_ids(out.ts), [5])
-        e.frame(0.07, frame(move(0, 110, 100)))
         self.assertIn((T.EV_ABS, T.ABS_MT_POSITION_X, 110 * 12), out.ts)
         self.assertIsNone(e.deadline())
+
+    def test_slow_tap_is_forwarded_after_lift(self):
+        e, out = engine()
+        e.frame(0.00, frame(down(0, 5, 100, 100), touch=1))
+        e.tick(0.30)
+        e.frame(0.30, frame(up(0), touch=0))
+        self.assertEqual(tracking_ids(out.ts), [5, -1])
+        self.assertEqual(out.clicks, [])
+
+    def test_two_fingers_are_flushed_after_hold_time(self):
+        e, out = engine()
+        e.frame(0.00, frame(down(0, 1, 100, 80), touch=1))
+        e.frame(0.02, frame(down(1, 2, 120, 80)))
+        self.assertAlmostEqual(e.deadline(), T.HOLD)
+        e.tick(0.06)
+        self.assertEqual(tracking_ids(out.ts), [1, 2])
 
     def test_two_finger_scroll_reaches_apps(self):
         e, out = engine()
@@ -93,6 +121,62 @@ class Forwarding(unittest.TestCase):
         e.frame(0.07, frame(move(0, 100, 90), move(1, 120, 90)))
         self.assertEqual(tracking_ids(out.ts), [1, 2])
         self.assertEqual(out.tp, [])
+
+
+class LongPress(unittest.TestCase):
+    def test_long_press_is_a_right_click_where_the_finger_is(self):
+        e, out = engine()
+        e.frame(0.00, frame(down(0, 5, 142, 43), touch=1))
+        self.assertAlmostEqual(e.deadline(), T.LONG)
+        e.frame(0.30, frame(move(0, 142.5, 43)))           # a little drift is fine
+        e.tick(T.LONG)
+        self.assertEqual(out.clicks, [(0.5, 0.229)])       # where it landed, in screen fractions
+        self.assertEqual(out.ts, [])                       # the app never saw the touch
+        e.frame(0.70, frame(move(0, 150, 60)))
+        e.frame(0.80, frame(up(0), touch=0))
+        self.assertEqual((out.ts, len(out.clicks)), ([], 1))
+        e.frame(1.00, frame(down(0, 6, 50, 50), touch=1))
+        e.frame(1.02, frame(up(0), touch=0))
+        self.assertEqual(tracking_ids(out.ts), [6, -1])    # back to normal afterwards
+
+    def test_long_press_where_the_kernel_skips_an_unchanged_coordinate(self):
+        # The kernel keeps each slot's last position and does not resend a value that
+        # did not change: a finger landing at the same height as the previous one in
+        # that slot only gets a new X.
+        e, out = engine()
+        e.frame(0.00, frame(down(0, 5, 100, 100), touch=1))
+        e.frame(0.03, frame(up(0), touch=0))
+        rx, _ = mm(142, 100)
+        e.frame(1.00, [(T.EV_ABS, T.ABS_MT_SLOT, 0), (T.EV_ABS, T.ABS_MT_TRACKING_ID, 6),
+                       (T.EV_ABS, T.ABS_MT_POSITION_X, rx), (T.EV_KEY, T.BTN_TOUCH, 1),
+                       (T.EV_SYN, T.SYN_REPORT, 0)])
+        e.tick(1.00 + T.LONG)
+        self.assertEqual(out.clicks, [(0.5, 0.533)])
+
+    def test_long_press_follows_screen_rotation(self):
+        e, out = engine("_90")
+        e.frame(0.00, frame(down(0, 5, 0, 0), touch=1))   # panel top-left = screen top-right
+        e.tick(T.LONG)
+        self.assertEqual(out.clicks, [(1.0, 0.0)])
+
+    def test_no_long_press_where_out_says_no(self):
+        e, out = engine()
+        out.no_long_press = True                           # e.g. on the on-screen keyboard
+        e.frame(0.00, frame(down(0, 5, 100, 100), touch=1))
+        self.assertAlmostEqual(e.deadline(), T.HOLD)
+        e.tick(0.06)
+        self.assertEqual(tracking_ids(out.ts), [5])
+        e.tick(1.0)
+        self.assertEqual(out.clicks, [])
+
+    def test_second_finger_cancels_the_long_press(self):
+        e, out = engine()
+        e.frame(0.00, frame(down(0, 1, 100, 80), touch=1))
+        e.frame(0.20, frame(down(1, 2, 120, 80)))
+        e.tick(0.21)
+        self.assertEqual(tracking_ids(out.ts), [1, 2])     # pinch / two-finger scroll
+        e.tick(1.0)
+        self.assertEqual(out.clicks, [])
 
 
 class Gestures(unittest.TestCase):

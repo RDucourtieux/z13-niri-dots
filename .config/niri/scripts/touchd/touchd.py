@@ -5,7 +5,9 @@ Grabs the real touchscreen so that apps only see what touchlogic.Engine forwards
   * a virtual touchscreen gets 1-2 finger input (scroll, zoom, tap...);
   * a virtual touchpad gets 3-4 finger swipes, which niri handles as its own
     touchpad gestures (columns, workspaces, overview — the view follows the fingers);
-  * 1-finger swipes from a screen edge run ACTIONS.
+  * 1-finger swipes from a screen edge run ACTIONS;
+  * a 1-finger press and hold becomes a right click, sent by a virtual absolute
+    pointer (not on the on-screen keyboard, where holding a key must repeat it).
 If touchd dies the grab goes away with it and the touchscreen works directly again.
 Started (and restarted) by ../gestures.sh. Needs python-evdev, read access to the
 touchscreen (udev rule 70-z13-touchscreen) and write access to /dev/uinput.
@@ -36,20 +38,27 @@ ACTIONS = {
     "left": ["qs", "ipc", "call", "shell", "drawer"],
 }
 PAD_RES = 12  # virtual touchpad units per mm
+OSK_STATE = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "osk-visible")
+OSK_HEIGHT = (400, 300)  # wvkbd height in logical px, portrait / landscape (-H / -L in ../osk.sh)
+POINTER_MAX = 65535
 TOOLS = {1: E.BTN_TOOL_FINGER, 2: E.BTN_TOOL_DOUBLETAP, 3: E.BTN_TOOL_TRIPLETAP, 4: E.BTN_TOOL_QUADTAP}
 
 
 class Transform(threading.Thread):
-    """niri transform of the internal screen, refreshed in the background."""
+    """niri transform of the internal screen (and the logical layout of every output),
+    refreshed in the background."""
 
     def __init__(self):
         super().__init__(daemon=True)
         self.value = "Normal"
+        self.outputs = {}   # name -> niri "logical" dict (x, y, width, height, ...)
 
     def poll(self):
         try:
             out = subprocess.run(["niri", "msg", "--json", "outputs"], capture_output=True, timeout=2).stdout
-            self.value = json.loads(out)[OUTPUT]["logical"]["transform"]
+            outputs = {k: v["logical"] for k, v in json.loads(out).items() if v.get("logical")}
+            self.value = outputs[OUTPUT]["transform"]
+            self.outputs = outputs
         except Exception:
             pass
 
@@ -112,9 +121,54 @@ class Pad:
         self.ui.syn()
 
 
+class Pointer:
+    """Virtual absolute pointer, only used to right click. niri spreads absolute pointers
+    over the bounding box of all outputs (input/mod.rs, on_pointer_motion_absolute)."""
+
+    def __init__(self, name="touchd pointer"):
+        ax = AbsInfo(0, 0, POINTER_MAX, 0, 0, 0)
+        caps = {E.EV_KEY: [E.BTN_LEFT, E.BTN_RIGHT, E.BTN_MIDDLE], E.EV_ABS: [(E.ABS_X, ax), (E.ABS_Y, ax)]}
+        self.ui = UInput(caps, name=name)
+
+    def right_click(self, x, y):
+        """x, y: 0..1 across niri's global bounding box."""
+        w = self.ui.write
+        w(E.EV_ABS, E.ABS_X, round(min(1, max(0, x)) * POINTER_MAX))
+        w(E.EV_ABS, E.ABS_Y, round(min(1, max(0, y)) * POINTER_MAX))
+        self.ui.syn()
+        time.sleep(0.02)   # let the client get the pointer enter first
+        w(E.EV_KEY, E.BTN_RIGHT, 1)
+        self.ui.syn()
+        time.sleep(0.02)
+        w(E.EV_KEY, E.BTN_RIGHT, 0)
+        self.ui.syn()
+
+
+def to_global(outputs, fx, fy):
+    """(fx, fy) on the internal screen -> 0..1 across the bounding box of all outputs."""
+    o = outputs.get(OUTPUT)
+    if not o:
+        return fx, fy
+    x0 = min(v["x"] for v in outputs.values())
+    y0 = min(v["y"] for v in outputs.values())
+    x1 = max(v["x"] + v["width"] for v in outputs.values())
+    y1 = max(v["y"] + v["height"] for v in outputs.values())
+    gx = o["x"] + fx * o["width"]
+    gy = o["y"] + fy * o["height"]
+    return (gx - x0) / max(1, x1 - x0), (gy - y0) / max(1, y1 - y0)
+
+
+def osk_visible():
+    try:
+        with open(OSK_STATE) as f:
+            return f.read().strip() == "on"
+    except OSError:
+        return False
+
+
 class Out:
-    def __init__(self, screen, pad):
-        self.screen, self.pad = screen, pad
+    def __init__(self, screen, pad, pointer, tr):
+        self.screen, self.pad, self.pointer, self.tr = screen, pad, pointer, tr
 
     def touchscreen(self, events):
         for (t, c, v) in events:
@@ -122,6 +176,20 @@ class Out:
 
     def touchpad(self, fingers):
         self.pad.fingers(fingers)
+
+    def long_press_ok(self, fx, fy):
+        """No long press on the on-screen keyboard (bottom of the internal screen)."""
+        o = self.tr.outputs.get(OUTPUT)
+        if not o or not osk_visible():
+            return True
+        kbd = OSK_HEIGHT[1] if o["width"] > o["height"] else OSK_HEIGHT[0]
+        return fy < 1 - kbd / o["height"]
+
+    def right_click(self, fx, fy):
+        gx, gy = to_global(self.tr.outputs, fx, fy)
+        print(f"touchd: right click at {fx:.3f},{fy:.3f} of {OUTPUT} ({self.tr.value}) "
+              f"-> {gx:.3f},{gy:.3f} of all outputs", flush=True)
+        self.pointer.right_click(gx, gy)
 
     def action(self, edge):
         cmd = ACTIONS.get(edge)
@@ -137,11 +205,12 @@ def main():
     screen = UInput(caps, name="touchd touchscreen", vendor=dev.info.vendor, product=dev.info.product,
                     version=dev.info.version, bustype=dev.info.bustype, input_props=dev.input_props())
     pad = Pad()
+    pointer = Pointer()
     ax, ay = dev.absinfo(E.ABS_MT_POSITION_X), dev.absinfo(E.ABS_MT_POSITION_Y)
     tr = Transform()
     tr.poll()
     tr.start()
-    engine = T.Engine(Out(screen, pad), size=(ax.max, ay.max),
+    engine = T.Engine(Out(screen, pad, pointer, tr), size=(ax.max, ay.max),
                       res=(ax.resolution or 12, ay.resolution or 11), transform=lambda: tr.value)
 
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
