@@ -223,7 +223,7 @@ pub fn build(page: PageId, shift: bool, extra_row: bool, width: f32, height: f32
     let mut keys = Vec::new();
     for (r, row) in rows.into_iter().enumerate() {
         let y = PAD + r as f32 * (key_h + GAP);
-        let mut place = |ks: &[KeyDef], mut x: f32, keys: &mut Vec<KeyRect>| {
+        let place = |ks: &[KeyDef], mut x: f32, keys: &mut Vec<KeyRect>| {
             for d in ks {
                 let w = span(d);
                 keys.push(KeyRect { id: keys.len(), def: d.clone(), x, y, w, h: key_h });

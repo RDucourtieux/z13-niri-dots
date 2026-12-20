@@ -1,0 +1,382 @@
+//! What each finger does on the keyboard: taps, slides, long presses.
+//!
+//! Every touch is followed on its own (fast typing overlaps fingers). Times are
+//! wl_touch times in ms; positions are logical px in the keys area.
+
+pub use crate::layout::{KeyAction, Special};
+use crate::layout::Layout;
+
+/// Hold time before a letter offers its accents.
+pub const LONG_MS: u32 = 400;
+/// Hold time before Backspace starts repeating, then the repeat interval.
+pub const REPEAT_DELAY_MS: u32 = 400;
+pub const REPEAT_MS: u32 = 60;
+/// Upward travel, in key heights, that types the secondary character.
+pub const SLIDE_UP: f32 = 0.45;
+/// Horizontal travel on Space for one cursor step.
+pub const CURSOR_STEP: f32 = 14.0;
+/// Leftward travel from Backspace for one deleted word.
+pub const WORD_STEP: f32 = 40.0;
+/// Downward travel, in keyboard heights, that hides the keyboard.
+pub const HIDE_DRAG: f32 = 0.5;
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Action {
+    Text(String),
+    Backspace,
+    DeleteWord,
+    Cursor(i32),
+    Special(Special),
+    Hide,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Feedback {
+    Pressed(usize),
+    Released(usize),
+    /// Accent popup: key, choices, selected index.
+    Accents(usize, Vec<char>, usize),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Mode {
+    Key,
+    Accents(usize),
+    Space,
+    Backspace,
+    Dead,
+}
+
+#[derive(Debug)]
+struct Touch {
+    id: i32,
+    key: usize,
+    x0: f32,
+    y0: f32,
+    x: f32,
+    y: f32,
+    t0: u32,
+    /// Waiting for the long press that opens the accents.
+    long: bool,
+    mode: Mode,
+    /// Space: cursor steps sent; Backspace: words deleted.
+    steps: i32,
+    next_repeat: Option<u32>,
+}
+
+#[derive(Debug, Default)]
+pub struct Gestures {
+    touches: Vec<Touch>,
+}
+
+type Out = (Vec<Action>, Vec<Feedback>);
+
+impl Gestures {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn down(&mut self, id: i32, x: f32, y: f32, t: u32, l: &Layout) -> Out {
+        self.touches.retain(|tc| tc.id != id);
+        let Some(key) = l.hit(x, y) else { return (vec![], vec![]) };
+        let (mode, actions, next_repeat) = match l.keys[key].def.main {
+            KeyAction::Special(Special::Space) => (Mode::Space, vec![], None),
+            KeyAction::Special(Special::Backspace) => {
+                (Mode::Backspace, vec![Action::Backspace], Some(t + REPEAT_DELAY_MS))
+            }
+            _ => (Mode::Key, vec![], None),
+        };
+        let long = mode == Mode::Key && !l.keys[key].def.accents.is_empty();
+        self.touches.push(Touch { id, key, x0: x, y0: y, x, y, t0: t, long, mode, steps: 0, next_repeat });
+        (actions, vec![Feedback::Pressed(key)])
+    }
+
+    pub fn motion(&mut self, id: i32, x: f32, y: f32, _t: u32, l: &Layout) -> Out {
+        let Some(tc) = self.touches.iter_mut().find(|tc| tc.id == id) else { return (vec![], vec![]) };
+        let (dx, dy) = (x - tc.x0, y - tc.y0);
+        (tc.x, tc.y) = (x, y);
+        let k = &l.keys[tc.key];
+        // a finger that travels is a slide, not a long press
+        if tc.long && (dx.abs() > 0.3 * k.w || dy.abs() > 0.3 * k.h) {
+            tc.long = false;
+        }
+        if tc.mode != Mode::Dead && dy >= HIDE_DRAG * l.height {
+            tc.mode = Mode::Dead;
+            tc.next_repeat = None;
+            return (vec![Action::Hide], vec![Feedback::Released(tc.key)]);
+        }
+        let mut actions = Vec::new();
+        let mut feedback = Vec::new();
+        match tc.mode {
+            Mode::Space => {
+                let steps = (dx / CURSOR_STEP).trunc() as i32;
+                while tc.steps != steps {
+                    let d = (steps - tc.steps).signum();
+                    tc.steps += d;
+                    actions.push(Action::Cursor(d));
+                }
+            }
+            Mode::Backspace => {
+                let words = ((-dx) / WORD_STEP).floor().max(0.0) as i32;
+                while tc.steps < words {
+                    tc.steps += 1;
+                    tc.next_repeat = None;
+                    actions.push(Action::DeleteWord);
+                }
+            }
+            Mode::Accents(sel) => {
+                let n = k.def.accents.len();
+                let new = ((dx / k.w).round().max(0.0) as usize).min(n - 1);
+                if new != sel {
+                    tc.mode = Mode::Accents(new);
+                    feedback.push(Feedback::Accents(tc.key, k.def.accents.clone(), new));
+                }
+            }
+            Mode::Key | Mode::Dead => {}
+        }
+        (actions, feedback)
+    }
+
+    pub fn up(&mut self, id: i32, _t: u32, l: &Layout) -> Out {
+        let Some(i) = self.touches.iter().position(|tc| tc.id == id) else { return (vec![], vec![]) };
+        let tc = self.touches.remove(i);
+        let k = &l.keys[tc.key];
+        let action = match tc.mode {
+            Mode::Dead | Mode::Backspace => None,
+            Mode::Space => (tc.steps == 0).then(|| Action::Text(" ".into())),
+            Mode::Accents(sel) => Some(Action::Text(k.def.accents[sel].to_string())),
+            Mode::Key => Some(match (k.def.main, k.def.secondary) {
+                (KeyAction::Char(_), Some(sec)) if tc.y0 - tc.y >= SLIDE_UP * k.h => Action::Text(sec.to_string()),
+                (KeyAction::Char(c), _) => Action::Text(c.to_string()),
+                (KeyAction::Special(s), _) => Action::Special(s),
+            }),
+        };
+        (action.into_iter().collect(), vec![Feedback::Released(tc.key)])
+    }
+
+    /// Fires what is due at `t`: accent popups and Backspace repeats.
+    pub fn tick(&mut self, t: u32, l: &Layout) -> Out {
+        let mut actions = Vec::new();
+        let mut feedback = Vec::new();
+        for tc in &mut self.touches {
+            let k = &l.keys[tc.key];
+            if tc.long && t >= tc.t0 + LONG_MS {
+                tc.long = false;
+                tc.mode = Mode::Accents(0);
+                feedback.push(Feedback::Accents(tc.key, k.def.accents.clone(), 0));
+            }
+            if let Some(due) = tc.next_repeat {
+                if t >= due {
+                    actions.push(Action::Backspace);
+                    tc.next_repeat = Some(due + REPEAT_MS);
+                }
+            }
+        }
+        (actions, feedback)
+    }
+
+    pub fn next_deadline(&self) -> Option<u32> {
+        self.touches
+            .iter()
+            .filter_map(|tc| tc.next_repeat.or(tc.long.then_some(tc.t0 + LONG_MS)))
+            .min()
+    }
+
+    pub fn cancel_all(&mut self) -> Vec<Feedback> {
+        self.touches.drain(..).map(|tc| Feedback::Released(tc.key)).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::layout::{build, Layout, PageId};
+
+    fn abc() -> Layout {
+        build(PageId::Abc, false, false, 1706.0, 355.0, true)
+    }
+
+    fn id_of(l: &Layout, main: KeyAction) -> usize {
+        l.keys.iter().find(|k| k.def.main == main).unwrap().id
+    }
+
+    fn centre(l: &Layout, main: KeyAction) -> (f32, f32) {
+        let k = &l.keys[id_of(l, main)];
+        (k.x + k.w / 2.0, k.y + k.h / 2.0)
+    }
+
+    fn c(ch: char) -> KeyAction {
+        KeyAction::Char(ch)
+    }
+
+    fn s(sp: Special) -> KeyAction {
+        KeyAction::Special(sp)
+    }
+
+    fn text(t: &str) -> Action {
+        Action::Text(t.into())
+    }
+
+    #[test]
+    fn tap_types_on_release() {
+        let l = abc();
+        let mut g = Gestures::new();
+        let (x, y) = centre(&l, c('g'));
+        let (a, f) = g.down(1, x, y, 0, &l);
+        assert!(a.is_empty());
+        assert_eq!(f, vec![Feedback::Pressed(id_of(&l, c('g')))]);
+        let (a, f) = g.up(1, 80, &l);
+        assert_eq!(a, vec![text("g")]);
+        assert_eq!(f, vec![Feedback::Released(id_of(&l, c('g')))]);
+    }
+
+    #[test]
+    fn slide_up_types_secondary() {
+        let l = abc();
+        let mut g = Gestures::new();
+        let (x, y) = centre(&l, c('w'));
+        let h = l.keys[id_of(&l, c('w'))].h;
+        g.down(1, x, y, 0, &l);
+        g.motion(1, x, y - 0.5 * h, 60, &l);
+        assert_eq!(g.up(1, 100, &l).0, vec![text("2")]);
+    }
+
+    #[test]
+    fn small_upward_drift_still_types_the_letter() {
+        let l = abc();
+        let mut g = Gestures::new();
+        let (x, y) = centre(&l, c('w'));
+        let h = l.keys[id_of(&l, c('w'))].h;
+        g.down(1, x, y, 0, &l);
+        g.motion(1, x, y - 0.2 * h, 60, &l);
+        assert_eq!(g.up(1, 100, &l).0, vec![text("w")]);
+    }
+
+    #[test]
+    fn long_press_picks_accent() {
+        let l = abc();
+        let mut g = Gestures::new();
+        let e = id_of(&l, c('e'));
+        let (x, y) = centre(&l, c('e'));
+        g.down(1, x, y, 1000, &l);
+        assert_eq!(g.next_deadline(), Some(1000 + LONG_MS));
+        let (a, f) = g.tick(1000 + LONG_MS, &l);
+        assert!(a.is_empty());
+        assert_eq!(f, vec![Feedback::Accents(e, vec!['é', 'è', 'ê', 'ë'], 0)]);
+        let w = l.keys[e].w;
+        let (_, f) = g.motion(1, x + w, y, 1500, &l);
+        assert_eq!(f, vec![Feedback::Accents(e, vec!['é', 'è', 'ê', 'ë'], 1)]);
+        assert_eq!(g.up(1, 1600, &l).0, vec![text("è")]);
+    }
+
+    #[test]
+    fn long_press_without_accents_still_types_the_key() {
+        let l = abc();
+        let mut g = Gestures::new();
+        let (x, y) = centre(&l, c('g'));
+        g.down(1, x, y, 0, &l);
+        assert_eq!(g.next_deadline(), None);
+        assert_eq!(g.up(1, 900, &l).0, vec![text("g")]);
+    }
+
+    #[test]
+    fn space_slide_moves_cursor() {
+        let l = abc();
+        let mut g = Gestures::new();
+        let (x, y) = centre(&l, s(Special::Space));
+        g.down(1, x, y, 0, &l);
+        let (a, _) = g.motion(1, x + 30.0, y, 50, &l);
+        assert_eq!(a, vec![Action::Cursor(1), Action::Cursor(1)]);
+        let (a, _) = g.motion(1, x + 20.0, y, 80, &l);
+        assert_eq!(a, vec![Action::Cursor(-1)]);
+        assert!(g.up(1, 100, &l).0.is_empty());
+    }
+
+    #[test]
+    fn space_tap_types_a_space() {
+        let l = abc();
+        let mut g = Gestures::new();
+        let (x, y) = centre(&l, s(Special::Space));
+        g.down(1, x, y, 0, &l);
+        assert_eq!(g.up(1, 50, &l).0, vec![text(" ")]);
+    }
+
+    #[test]
+    fn backspace_repeats_while_held() {
+        let l = abc();
+        let mut g = Gestures::new();
+        let (x, y) = centre(&l, s(Special::Backspace));
+        assert_eq!(g.down(1, x, y, 0, &l).0, vec![Action::Backspace]);
+        assert!(g.tick(399, &l).0.is_empty());
+        assert_eq!(g.tick(REPEAT_DELAY_MS, &l).0, vec![Action::Backspace]);
+        assert_eq!(g.next_deadline(), Some(REPEAT_DELAY_MS + REPEAT_MS));
+        assert_eq!(g.tick(REPEAT_DELAY_MS + REPEAT_MS, &l).0, vec![Action::Backspace]);
+        assert!(g.up(1, 500, &l).0.is_empty());
+        assert!(g.tick(600, &l).0.is_empty());
+        assert_eq!(g.next_deadline(), None);
+    }
+
+    #[test]
+    fn backspace_slide_left_deletes_words() {
+        let l = abc();
+        let mut g = Gestures::new();
+        let (x, y) = centre(&l, s(Special::Backspace));
+        g.down(1, x, y, 0, &l);
+        let (a, _) = g.motion(1, x - 85.0, y, 100, &l);
+        assert_eq!(a, vec![Action::DeleteWord, Action::DeleteWord]);
+        assert!(g.tick(2000, &l).0.is_empty());
+        assert!(g.up(1, 2100, &l).0.is_empty());
+    }
+
+    #[test]
+    fn special_keys_act_on_release() {
+        let l = abc();
+        let mut g = Gestures::new();
+        let (x, y) = centre(&l, s(Special::Enter));
+        assert!(g.down(1, x, y, 0, &l).0.is_empty());
+        assert_eq!(g.up(1, 50, &l).0, vec![Action::Special(Special::Enter)]);
+    }
+
+    #[test]
+    fn drag_down_hides_without_typing() {
+        let l = abc();
+        let mut g = Gestures::new();
+        let (x, y) = centre(&l, c('q'));
+        g.down(1, x, y, 0, &l);
+        let (a, _) = g.motion(1, x, y + 0.55 * l.height, 100, &l);
+        assert_eq!(a, vec![Action::Hide]);
+        assert!(g.up(1, 150, &l).0.is_empty());
+    }
+
+    #[test]
+    fn overlapping_taps_type_both_in_order() {
+        let l = abc();
+        let mut g = Gestures::new();
+        let (ax, ay) = centre(&l, c('a'));
+        let (sx, sy) = centre(&l, c('s'));
+        g.down(1, ax, ay, 0, &l);
+        g.down(2, sx, sy, 30, &l);
+        assert_eq!(g.up(1, 60, &l).0, vec![text("a")]);
+        assert_eq!(g.up(2, 90, &l).0, vec![text("s")]);
+    }
+
+    #[test]
+    fn cancel_all_stops_repeat_and_types_nothing() {
+        let l = abc();
+        let mut g = Gestures::new();
+        let (x, y) = centre(&l, s(Special::Backspace));
+        g.down(1, x, y, 0, &l);
+        let f = g.cancel_all();
+        assert_eq!(f, vec![Feedback::Released(id_of(&l, s(Special::Backspace)))]);
+        assert!(g.tick(1000, &l).0.is_empty());
+        assert!(g.up(1, 1100, &l).0.is_empty());
+    }
+
+    #[test]
+    fn touch_outside_the_keys_is_ignored() {
+        let l = abc();
+        let mut g = Gestures::new();
+        assert_eq!(g.down(1, -10.0, 5.0, 0, &l), (vec![], vec![]));
+        assert_eq!(g.up(1, 50, &l), (vec![], vec![]));
+    }
+}
