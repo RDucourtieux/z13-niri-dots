@@ -109,7 +109,7 @@ Rectangle {
                         height: kbd.keyH
                         radius: 8
                         color: tap.pressed ? root.accent
-                             : active ? Qt.rgba(97 / 255, 136 / 255, 106 / 255, 0.45)
+                             : active ? root.alpha(root.accent, 0.45)
                              : special ? Qt.rgba(1, 1, 1, 0.05) : Qt.rgba(1, 1, 1, 0.09)
                         border.width: 1
                         border.color: root.hairline

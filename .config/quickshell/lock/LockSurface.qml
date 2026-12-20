@@ -1,11 +1,13 @@
-// One per screen. Same wallpaper as the desktop (awww), styled like the rice.
+// One per screen. A copy of the SDDM login (sddm/themes/surface/Main.qml), so
+// locking looks exactly like logging in: same wallpaper, colours, layout, sizes.
+// Keep the two in step when changing either.
 
 import QtQuick
+import QtQuick.Controls
+import QtQuick.Effects
+import QtQuick.Window
 import Quickshell
 import Quickshell.Io
-import Quickshell.Wayland
-import QtQuick.Effects
-import "theme" as Theme
 import "colors.js" as Colors
 
 Rectangle {
@@ -15,19 +17,9 @@ Rectangle {
     required property var auth
     signal unlockFinished()
 
-    // Tablet mode (keyboard detached): show the on-screen keyboard on the password view.
-    // Other surfaces, wvkbd included, are hidden while the session is locked.
-    property bool tablet: false
-    property bool kbdOpen: false
-    Process {
-        command: ["bash", Qt.resolvedUrl("../utils/tablet-watch.sh").toString().replace(/^file:\/\//, "")]
-        running: true
-        stdout: SplitParser { onRead: (line) => root.tablet = (line.trim() === "on") }
-    }
-    onTabletChanged: if (root.currentView === "login") root.kbdOpen = root.tablet
-
     // Palette: the wallpaper's when "Use wallpaper colours" is on (written by
-    // ../utils/lock-colors.sh), otherwise Everforest, as in ../theme.js
+    // ../utils/lock-colors.sh, the same colours login-theme.sh hands to SDDM),
+    // otherwise Everforest, as in the SDDM theme.
     FileView {
         id: paletteFile
         path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state")
@@ -36,135 +28,93 @@ Rectangle {
         printErrors: false
     }
     readonly property var lockPalette: Colors.parse(paletteFile.text())
-    function pal(key, fallback) { return Colors.pick(lockPalette, key, fallback) }
+    function cfg(key, fallback) { return Colors.pick(lockPalette, key, fallback) }
     function alpha(c, a) { return Qt.rgba(c.r, c.g, c.b, a) }
 
-    readonly property color colInk:        pal("ink", "#e5dfc5")
-    readonly property color colInkSoft:    pal("inkSoft", "#d3c6aa")
-    readonly property color colInkFaint:   pal("inkFaint", "#9da9a0")
-    readonly property color colInkWhisper: pal("inkWhisper", "#7a8478")
-    readonly property color colWrong:      pal("wrong", "#e67e80")
+    readonly property color colInk:        cfg("ink", "#e5dfc5")
+    readonly property color colInkSoft:    cfg("inkSoft", "#d3c6aa")
+    readonly property color colInkFaint:   cfg("inkFaint", "#9da9a0")
+    readonly property color colInkWhisper: cfg("inkWhisper", "#7a8478")
+    readonly property color colWrong:      cfg("wrong", "#e67e80")
+    readonly property color accent:        cfg("accent", "#a7c080")
+    readonly property color onAccent:      cfg("onAccent", "#232a2e")
+    readonly property color surface:       cfg("surface", "#1e2326")
+    readonly property color cardBg:  alpha(surface, 0.78)
+    readonly property color itemBg:  alpha(cfg("item", "#2d353b"), 0.85)
+    readonly property color hairline: alpha(colInk, 0.10)
 
-    readonly property color accent:     pal("accent", "#a7c080")
-    readonly property color accentDeep: Qt.darker(accent, 1.37)
-    readonly property color onAccent:   pal("onAccent", "#232a2e")
-    readonly property color surface:    pal("surface", "#1e2326")
-    readonly property color item:       pal("item", "#2d353b")
+    readonly property string fontSerif: "Manrope"
+    readonly property string fontMono:  fontSerif
 
-    readonly property color cardBg:   alpha(surface, 0.78)
-    readonly property color itemBg:   alpha(item, 0.85)
-
-    readonly property color hairline:       alpha(colInk, 0.10)
-    readonly property color hairlineStrong: alpha(colInk, 0.22)
-
-    // your longitude, as in lib/weather.sh
-    readonly property real observerLon: 0
-
-    property string currentView: "lock"
-    // "idle" | "typing" | "auth" | "ok" | "wrong"
+    // "idle" | "auth" | "wrong"
     property string authState: "idle"
     property string statusMessage: ""
-    // "" | "rejected" | "ok"
-    property string fingerFeedback: ""
+    property bool kbdOpen: false
 
-    // Prompt hides after 15 s
-    IdleMonitor {
-        id: idle
-        timeout: 15
-        // Videos shouldn't keep it awake
-        respectInhibitors: false
-    }
-    // Resume isn't input
-    Timer {
-        id: wakeHold
-        interval: 15000
-    }
-    readonly property bool promptAwake: !idle.isIdle || wakeHold.running
-
-    // Fonts: the rice uses Manrope everywhere
-    readonly property string fontSerif:         "Manrope"
-    readonly property string fontItalic2:       "Manrope"
-    readonly property string fontMono:          "Manrope"
-    readonly property string fontDisplay:       "Manrope"
-    readonly property string fontDisplayItalic: "Manrope"
-
-    // Clock
-    property date now: new Date()
-    Timer {
-        interval: 1000 - (new Date().getMilliseconds())
+    // Tablet mode (keyboard detached): open the on-screen keyboard.
+    // Other surfaces, wvkbd included, are hidden while the session is locked.
+    property bool tablet: false
+    Process {
+        command: ["bash", Qt.resolvedUrl("../utils/tablet-watch.sh").toString().replace(/^file:\/\//, "")]
         running: true
-        repeat: true
-        onTriggered: {
-            root.now = new Date()
-            interval = 1000 - (new Date().getMilliseconds())
-        }
+        stdout: SplitParser { onRead: (line) => root.tablet = (line.trim() === "on") }
     }
+    onTabletChanged: root.kbdOpen = root.tablet
+
+    // Session name, as the SDDM pill shows it (Name= of the session's .desktop)
+    property string sessionName: "session"
+    Process {
+        running: true
+        command: ["bash", "-c",
+            "for f in /usr/share/wayland-sessions/\"$XDG_SESSION_DESKTOP\".desktop /usr/share/wayland-sessions/*.desktop; do " +
+            "  [ -f \"$f\" ] && sed -n 's/^Name=//p' \"$f\" | head -1 && exit; done"]
+        stdout: StdioCollector { onStreamFinished: if (text.trim() !== "") root.sessionName = text.trim() }
+    }
+
+    property date now: new Date()
+    Timer { interval: 1000; running: true; repeat: true; onTriggered: root.now = new Date() }
 
     Connections {
         target: root.auth
 
         function onUnlocked(method) {
-            resetTimer.stop()
-            fingerFeedbackTimer.stop()
-            root.statusMessage = ""
-            root.authState = "ok"
-            root.fingerFeedback = "ok"
+            wrongReset.stop()
             fadeOut.start()
         }
-
+        function onPasswordRejected() { root.fail("") }
+        // Only with a fingerprint reader (Auth.hasReader): the last miss counts as a failure
         function onFingerRejected(triesLeft) {
-            // Last miss opens the card
-            if (triesLeft > 0) {
-                root.fingerFeedback = "rejected"
-                fingerFeedbackTimer.restart()
-                return
-            }
-            root.fingerFeedback = ""
-            root.currentView = "login"
-            root.statusMessage = "Fingerprint not recognised. Type your password."
-            root.authState = "wrong"
-            resetTimer.clearPassword = false
-            resetTimer.restart()
-        }
-
-        function onPasswordRejected() {
-            root.statusMessage = "Wrong password. Try again."
-            root.authState = "wrong"
-            resetTimer.clearPassword = true
-            resetTimer.restart()
-        }
-
-        function onWoke() {
-            wakeHold.restart()
+            if (triesLeft === 0) root.fail("Fingerprint not recognised. Type your password.")
         }
     }
 
-    Timer {
-        id: resetTimer
-        property bool clearPassword: false
-        interval: 1600
-        onTriggered: {
-            root.authState = "idle"
+    function fail(message) {
+        root.statusMessage = message
+        root.authState = "wrong"
+        pwField.text = ""
+        shake.start()
+        wrongReset.restart()
+    }
+    Timer { id: wrongReset; interval: 1800; onTriggered: { root.authState = "idle"; root.statusMessage = "" } }
+
+    function submit() {
+        if (pwField.text.length === 0 || root.authState === "auth") return
+        if (root.auth.submitPassword(pwField.text)) {
+            wrongReset.stop()
             root.statusMessage = ""
-            if (clearPassword) loginPage.clearPassword()
+            root.authState = "auth"
         }
-    }
-
-    Timer {
-        id: fingerFeedbackTimer
-        interval: 2200
-        onTriggered: root.fingerFeedback = ""
     }
 
     // Short, unlock happens right after
     SequentialAnimation {
         id: fadeOut
-        NumberAnimation { target: stage; property: "opacity"; to: 0; duration: 150; easing.type: Easing.OutCubic }
+        NumberAnimation { target: content; property: "opacity"; to: 0; duration: 150; easing.type: Easing.OutCubic }
         ScriptAction { script: root.unlockFinished() }
     }
 
-    // Reloads when the file changes
-    // Desktop wallpaper: what awww shows now, else the theme wallpaper
+    // Desktop wallpaper: what awww shows now (login-theme.sh copies the same file
+    // for SDDM), else the theme wallpaper
     property string wallpaperPath: ""
     readonly property string profilePath: Quickshell.env("HOME") + "/.config/quickshell/profile.jpg"
     Process {
@@ -180,8 +130,8 @@ Rectangle {
     }
     property int wallpaperRev: 0
     property bool wallpaperExists: false
-    readonly property bool hasWallpaper: wallpaper.status === Image.Ready
 
+    // Reloads when the file changes
     FileView {
         id: wallpaperFile
         path: root.wallpaperPath
@@ -207,185 +157,335 @@ Rectangle {
         }
     }
 
-    Image {
-        id: wallpaper
-        anchors.fill: parent
-        // Query only busts the cache
-        source: root.wallpaperExists ? "file://" + root.wallpaperPath + "?rev=" + root.wallpaperRev : ""
-        fillMode: Image.PreserveAspectCrop
-        asynchronous: true
-        cache: false
-        sourceSize.width: root.width
-        sourceSize.height: root.height
-        opacity: status === Image.Ready ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 600 } }
-        layer.enabled: true
-        layer.effect: MultiEffect {
-            blurEnabled: true
-            blurMax: 48
-            blur: root.currentView === "login" ? 0.8 : 0.0
-            Behavior on blur { NumberAnimation { duration: 700; easing.type: Easing.OutCubic } }
-        }
-        onStatusChanged: {
-            if (status === Image.Ready) wallpaperRetry.attempts = 0
-            else if (status === Image.Error && wallpaperRetry.attempts < 4) wallpaperRetry.restart()
-        }
-        // Slow push-in, as in SDDM
-        transform: Scale {
-            origin.x: wallpaper.width / 2
-            origin.y: wallpaper.height / 2
-            xScale: root.currentView === "login" ? 1.06 : 1.0
-            yScale: root.currentView === "login" ? 1.06 : 1.0
-            Behavior on xScale { NumberAnimation { duration: 900; easing.type: Easing.OutCubic } }
-            Behavior on yScale { NumberAnimation { duration: 900; easing.type: Easing.OutCubic } }
-        }
-    }
-
-    Rectangle {
-        anchors.fill: parent
-        visible: root.hasWallpaper
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0.20) }
-            GradientStop { position: 0.4; color: Qt.rgba(0, 0, 0, 0.0) }
-            GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.35) }
-        }
-    }
-
-    // Dim instead of blur
-    Rectangle {
-        anchors.fill: parent
-        visible: root.hasWallpaper
-        color: "#000000"
-        opacity: root.currentView === "login" ? 0.25 : 0.0
-        Behavior on opacity { NumberAnimation { duration: 700; easing.type: Easing.OutCubic } }
-    }
-
-    // Page stack
-    Item {
-        id: stage
-        anchors.fill: parent
-
-        Lockscreen {
-            id: lockPage
-            width: parent.width
-            height: parent.height
-            enabled: root.currentView === "lock"
-            now: root.now
-            fingerTriesLeft: root.auth.fingerTriesLeft
-            fingerReady: root.auth.fingerReady
-            fingerListening: root.auth.fingerListening
-            fingerFeedback: root.fingerFeedback
-            promptAwake: root.promptAwake
-            y: root.currentView === "login" ? -parent.height * 0.12 : 0
-            opacity: root.currentView === "login" ? 0 : 1
-            Behavior on y       { NumberAnimation { duration: 700; easing.type: Easing.OutCubic } }
-            Behavior on opacity { NumberAnimation { duration: 500; easing.type: Easing.OutCubic } }
-
-            onAdvance: root.currentView = "login"
-        }
-
-        Login {
-            id: loginPage
-            width: parent.width
-            // the card re-centres above the on-screen keyboard
-            height: parent.height - (root.kbdOpen ? touchKbd.height + 24 : 0)
-            Behavior on height { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
-            enabled: root.currentView === "login"
-            now: root.now
-            currentView: root.currentView
-            authState: root.authState
-            statusMessage: root.statusMessage
-            userName: Quickshell.env("USER") || ""
-            fingerTriesLeft: root.auth.fingerTriesLeft
-            fingerReady: root.auth.fingerReady
-            fingerListening: root.auth.fingerListening
-            readerDead: root.auth.readerDead
-            fingerFeedback: root.fingerFeedback
-            promptAwake: root.promptAwake
-            y: root.currentView === "login" ? 0 : parent.height
-            opacity: root.currentView === "login" ? 1 : 0
-            Behavior on y       { NumberAnimation { duration: 700; easing.type: Easing.OutCubic } }
-            Behavior on opacity { NumberAnimation { duration: 500; easing.type: Easing.OutCubic } }
-
-            onRequestBack: {
-                root.authState = "idle"
-                root.statusMessage = ""
-                root.currentView = "lock"
+    // SDDM draws at the panel's native resolution (scale 1) while niri scales
+    // the session (1.5 on the Z13). Lay the page out in physical pixels and
+    // shrink it back, so every size matches the login screen pixel for pixel.
+    // The scale comes from niri: Qt's Screen.devicePixelRatio rounds it up to 2.
+    property real dpr: 1
+    Process {
+        running: Screen.name !== ""
+        command: ["niri", "msg", "-j", "outputs"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const s = JSON.parse(text)[Screen.name].logical.scale
+                    if (s > 0) root.dpr = s
+                } catch (e) {}
             }
-            onAuthStateRequest: function(s) { root.authState = s }
-            onSubmitPassword: function(pass) {
-                if (root.auth.submitPassword(pass)) {
-                    resetTimer.stop()
-                    root.statusMessage = ""
-                    root.authState = "auth"
+        }
+    }
+
+    Item {
+        id: page
+        width: root.width * root.dpr
+        height: root.height * root.dpr
+        scale: 1 / root.dpr
+        transformOrigin: Item.TopLeft
+
+        readonly property real padV: Math.max(36, Math.min(72, height * 0.05))
+        readonly property real padH: Math.max(36, Math.min(84, width * 0.05))
+
+        // Background: the desktop wallpaper, blurred and dimmed
+        Image {
+            id: wallpaper
+            anchors.fill: parent
+            // Query only busts the cache
+            source: root.wallpaperExists ? "file://" + root.wallpaperPath + "?rev=" + root.wallpaperRev : ""
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+            cache: false
+            layer.enabled: true
+            // as SDDM renders it, one texel per screen pixel
+            layer.textureSize: Qt.size(width, height)
+            layer.effect: MultiEffect { blurEnabled: true; blurMax: 48; blur: 0.8 }
+            onStatusChanged: {
+                if (status === Image.Ready) wallpaperRetry.attempts = 0
+                else if (status === Image.Error && wallpaperRetry.attempts < 4) wallpaperRetry.restart()
+            }
+        }
+        Rectangle { anchors.fill: parent; color: "#000000"; opacity: 0.25 }
+
+        Item {
+            id: content
+            anchors.fill: parent
+
+            // Clock, top-left
+            Column {
+                anchors { left: parent.left; top: parent.top; leftMargin: page.padH; topMargin: page.padV }
+                spacing: 4
+                Text {
+                    text: Qt.formatTime(root.now, "HH:mm")
+                    font.family: root.fontSerif
+                    font.pixelSize: Math.max(72, Math.min(120, page.width * 0.06))
+                    font.weight: Font.Light
+                    color: root.colInk
+                }
+                Text {
+                    leftPadding: 4
+                    text: Qt.formatDate(root.now, "dddd, d MMMM yyyy")
+                    font.family: root.fontSerif
+                    font.pixelSize: Math.max(20, Math.min(28, page.width * 0.015))
+                    color: root.accent
                 }
             }
-        }
-    }
 
-    focus: true
-    Keys.onPressed: (event) => {
-        if (root.currentView === "lock") {
-            if (event.key === Qt.Key_Tab) return
-            if ((event.text && event.text.length === 1) ||
-                event.key === Qt.Key_Return || event.key === Qt.Key_Enter ||
-                event.key === Qt.Key_Space  || event.key === Qt.Key_Down) {
-                root.currentView = "login"
-                event.accepted = true
+            // Card
+            Item {
+                id: cardContainer
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: (parent.height - (root.kbdOpen ? touchKbd.height + 24 : 0) - height) / 2
+                Behavior on y { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
+                width: Math.min(520, parent.width * 0.92)
+                height: cardContent.height + 96
+
+                SequentialAnimation {
+                    id: shake
+                    NumberAnimation { target: cardContent; property: "anchors.horizontalCenterOffset"; to: -8; duration: 70 }
+                    NumberAnimation { target: cardContent; property: "anchors.horizontalCenterOffset"; to: 8; duration: 70 }
+                    NumberAnimation { target: cardContent; property: "anchors.horizontalCenterOffset"; to: -5; duration: 70 }
+                    NumberAnimation { target: cardContent; property: "anchors.horizontalCenterOffset"; to: 0; duration: 70 }
+                }
+
+                Rectangle {
+                    anchors.fill: parent
+                    radius: 24
+                    color: root.cardBg
+                    border.color: root.hairline
+                    border.width: 1
+                }
+
+                Column {
+                    id: cardContent
+                    anchors.centerIn: parent
+                    width: parent.width - 96
+                    spacing: 0
+
+                    Item {
+                        width: parent.width; height: 96 + 20
+                        Image {
+                            id: avatarImg
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: 96; height: 96
+                            source: "file://" + root.profilePath
+                            fillMode: Image.PreserveAspectCrop
+                            sourceSize: Qt.size(192, 192)
+                            visible: false
+                        }
+                        Rectangle { id: avatarMask; anchors.fill: avatarImg; radius: width / 2; visible: false; layer.enabled: true }
+                        MultiEffect {
+                            anchors.fill: avatarImg
+                            source: avatarImg
+                            maskEnabled: true
+                            maskSource: avatarMask
+                            maskThresholdMin: 0.5
+                            maskSpreadAtMin: 1.0
+                        }
+                        Rectangle {
+                            anchors.fill: avatarImg
+                            radius: width / 2
+                            color: "transparent"
+                            border.color: root.accent
+                            border.width: 2
+                            opacity: 0.6
+                        }
+                    }
+
+                    Text {
+                        width: parent.width
+                        horizontalAlignment: Text.AlignHCenter
+                        font.family: root.fontSerif
+                        font.pixelSize: 30
+                        font.weight: Font.DemiBold
+                        color: root.colInk
+                        textFormat: Text.RichText
+                        text: "Welcome back, <span style='color:" + root.accent + "'>" + (Quickshell.env("USER") || "") + "</span>"
+                        bottomPadding: 24
+                    }
+
+                    Row {
+                        width: parent.width
+                        height: 48
+                        spacing: 15
+
+                        Rectangle {
+                            width: parent.width - 48 - 15
+                            height: parent.height
+                            radius: height / 2
+                            color: root.itemBg
+                            border.width: 1
+                            border.color: root.authState === "wrong" ? root.colWrong
+                                        : pwField.activeFocus ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.6) : root.hairline
+                            Behavior on border.color { ColorAnimation { duration: 200 } }
+
+                            TextField {
+                                id: pwField
+                                anchors.fill: parent
+                                anchors.leftMargin: 20
+                                anchors.rightMargin: 16
+                                echoMode: TextInput.Password
+                                passwordCharacter: "●"
+                                placeholderText: "Password"
+                                placeholderTextColor: root.colInkWhisper
+                                color: root.colInk
+                                selectionColor: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.4)
+                                font.family: root.fontSerif
+                                font.pixelSize: 17
+                                background: Item {}
+                                focus: true
+                                enabled: root.authState !== "auth"
+                                Keys.onReturnPressed: root.submit()
+                                Keys.onEnterPressed: root.submit()
+                                Keys.onEscapePressed: text = ""
+                            }
+                        }
+
+                        Rectangle {
+                            width: 48; height: 48; radius: 24
+                            color: pwField.text.length > 0 ? root.accent : root.itemBg
+                            border.width: 1
+                            border.color: pwField.text.length > 0 ? root.accent : root.hairline
+                            Behavior on color { ColorAnimation { duration: 200 } }
+                            Text {
+                                anchors.centerIn: parent
+                                text: "→"
+                                font.family: root.fontSerif
+                                font.pixelSize: 20
+                                font.weight: Font.Bold
+                                color: pwField.text.length > 0 ? root.onAccent : root.colInkFaint
+                            }
+                            MouseArea { anchors.fill: parent; onClicked: root.submit() }
+                        }
+                    }
+
+                    Text {
+                        width: parent.width
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.WordWrap
+                        topPadding: 16
+                        font.family: root.fontSerif
+                        font.pixelSize: 14
+                        color: root.authState === "wrong" ? root.colWrong
+                             : root.authState === "auth" ? root.accent : root.colInkFaint
+                        text: root.authState === "wrong" ? (root.statusMessage || "Wrong password. Try again.")
+                            : root.authState === "auth" ? "Checking…" : "Type your password to log in."
+                    }
+
+                    // Session pill, as on the login (one session here, nothing to pick)
+                    Item { width: 1; height: 18 }
+                    Rectangle {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: sessionLabel.implicitWidth + 40
+                        height: 34
+                        radius: 17
+                        color: sessionHover.containsMouse ? root.itemBg : "transparent"
+                        border.width: 1
+                        border.color: root.hairline
+                        Text {
+                            id: sessionLabel
+                            anchors.centerIn: parent
+                            font.family: root.fontSerif
+                            font.pixelSize: 14
+                            color: root.colInkSoft
+                            text: root.sessionName + " ▾"
+                        }
+                        MouseArea { id: sessionHover; anchors.fill: parent; hoverEnabled: true }
+                    }
+                }
             }
-        } else if (event.key === Qt.Key_Escape) {
-            root.authState = "idle"
-            root.statusMessage = ""
-            loginPage.clearPassword()
-            root.currentView = "lock"
-            event.accepted = true
-        }
-    }
 
-    onCurrentViewChanged: {
-        if (currentView === "lock") root.forceActiveFocus()
-        root.kbdOpen = currentView === "login" && root.tablet
+            // Power buttons, bottom-left. Restart and power off need a second
+            // click here, since a session is open behind the lock.
+            Row {
+                id: powerRow
+                anchors { left: parent.left; bottom: parent.bottom; leftMargin: page.padH; bottomMargin: page.padV }
+                spacing: 12
+
+                // "" | "reboot" | "poweroff"
+                property string armed: ""
+                Timer { id: disarm; interval: 3000; onTriggered: powerRow.armed = "" }
+                function press(act) {
+                    if (act !== "suspend" && powerRow.armed !== act) {
+                        powerRow.armed = act
+                        disarm.restart()
+                        return
+                    }
+                    powerRow.armed = ""
+                    Quickshell.execDetached(["systemctl", act])
+                }
+
+                Repeater {
+                    model: [
+                        { glyph: "󰒲", act: "suspend" },
+                        { glyph: "󰜉", act: "reboot" },
+                        { glyph: "󰐥", act: "poweroff" }
+                    ]
+                    delegate: Rectangle {
+                        required property var modelData
+                        readonly property bool isArmed: powerRow.armed === modelData.act
+                        width: 46; height: 46; radius: 23
+                        color: pTap.pressed ? root.accent : (pTap.containsMouse ? root.itemBg : root.cardBg)
+                        border.width: 1
+                        border.color: isArmed ? root.colWrong : root.hairline
+                        Text {
+                            anchors.centerIn: parent
+                            text: modelData.glyph
+                            font.family: "JetBrainsMono Nerd Font"
+                            font.pixelSize: 20
+                            color: parent.isArmed ? root.colWrong : root.colInkSoft
+                        }
+                        MouseArea {
+                            id: pTap
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            onClicked: powerRow.press(modelData.act)
+                        }
+                    }
+                }
+
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    leftPadding: 4
+                    text: powerRow.armed === "reboot" ? "Click again to restart"
+                        : powerRow.armed === "poweroff" ? "Click again to power off" : ""
+                    font.family: root.fontSerif
+                    font.pixelSize: 14
+                    color: root.colWrong
+                }
+            }
+
+            TouchKeyboard {
+                id: touchKbd
+                width: Math.min(parent.width - 32, 860)
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: root.kbdOpen ? parent.height - height - 16 : parent.height + 8
+                visible: y < parent.height
+                Behavior on y { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
+                onTyped: (t) => { pwField.insert(pwField.cursorPosition, t); pwField.forceActiveFocus() }
+                onBackspace: { const c = pwField.cursorPosition; if (c > 0) pwField.remove(c - 1, c) }
+                onEnter: root.submit()
+                onHide: root.kbdOpen = false
+            }
+
+            Rectangle {
+                width: 52; height: 52; radius: 26
+                anchors { right: parent.right; bottom: parent.bottom; margins: 20 }
+                visible: !root.kbdOpen
+                color: kbdTap.pressed ? root.accent : root.cardBg
+                border.width: 1
+                border.color: root.hairline
+                Text {
+                    anchors.centerIn: parent
+                    text: "󰌌"
+                    font.family: "JetBrainsMono Nerd Font"
+                    font.pixelSize: 24
+                    color: root.colInk
+                }
+                MouseArea { id: kbdTap; anchors.fill: parent; onClicked: root.kbdOpen = true }
+            }
+        }
     }
 
     function pressKey(k) { touchKbd.press(k) } // preview.qml testing
 
-    TouchKeyboard {
-        id: touchKbd
-        width: Math.min(parent.width - 32, 860)
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: root.kbdOpen ? parent.height - height - 16 : parent.height + 8
-        visible: y < parent.height
-        Behavior on y { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
-        onTyped: (t) => loginPage.typeText(t)
-        onBackspace: loginPage.backspace()
-        onEnter: loginPage.submit()
-        onHide: root.kbdOpen = false
-    }
-
-    // Keyboard button, for when the keyboard is hidden or tablet mode is not detected
-    Rectangle {
-        width: 52; height: 52; radius: 26
-        anchors { right: parent.right; bottom: parent.bottom; margins: 20 }
-        visible: root.currentView === "login" && !root.kbdOpen
-        color: kbdTap.pressed ? root.accent : root.cardBg
-        border.width: 1
-        border.color: root.hairlineStrong
-        Text {
-            anchors.centerIn: parent
-            text: "󰌌"
-            font.family: "JetBrainsMono Nerd Font"
-            font.pixelSize: 24
-            color: root.colInk
-        }
-        MouseArea { id: kbdTap; anchors.fill: parent; onClicked: root.kbdOpen = true }
-    }
-
-    MouseArea {
-        anchors.fill: parent
-        enabled: root.currentView === "lock"
-        z: -1
-        onClicked: root.currentView = "login"
-    }
-
-    Component.onCompleted: forceActiveFocus()
+    Component.onCompleted: pwField.forceActiveFocus()
 }

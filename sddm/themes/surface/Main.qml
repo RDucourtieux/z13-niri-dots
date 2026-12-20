@@ -1,5 +1,6 @@
-// SDDM greeter styled like the surface-dots Quickshell lock:
-// desktop wallpaper, Everforest palette, Manrope, rounded translucent card.
+// SDDM greeter: desktop wallpaper, Everforest palette, Manrope, rounded translucent card.
+// The Quickshell lock (.config/quickshell/lock/LockSurface.qml) is a copy of this
+// screen, so locking looks like logging in: keep the two in step.
 
 import QtQuick
 import QtQuick.Controls

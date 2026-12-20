@@ -25,10 +25,9 @@ ShellRoot {
         }
     }
 
-    // Testing: qs -p .../preview.qml ipc call lockpreview login | keyboard
+    // Testing: qs -p .../preview.qml ipc call lockpreview keyboard | press <key>
     IpcHandler {
         target: "lockpreview"
-        function login(): void { surface.currentView = "login" }
         function keyboard(): void { surface.kbdOpen = !surface.kbdOpen }
         function press(k: string): void { surface.pressKey(k) }
     }
