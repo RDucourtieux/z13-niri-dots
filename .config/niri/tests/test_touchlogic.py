@@ -50,14 +50,14 @@ class Out:
     def action(self, name):
         self.actions.append(name)
 
-    def long_press_ok(self, fx, fy):
-        return not self.no_long_press
+    def on_keyboard(self, fx, fy):
+        return self.keyboard_from is not None and fy >= self.keyboard_from
 
     def right_click(self, fx, fy):
         self.clicks.append((round(fx, 3), round(fy, 3)))
 
     clicks = None
-    no_long_press = False
+    keyboard_from = None      # fraction of the screen height where the keyboard starts
 
 
 def engine(transform="Normal"):
@@ -159,15 +159,49 @@ class LongPress(unittest.TestCase):
         e.tick(T.LONG)
         self.assertEqual(out.clicks, [(1.0, 0.0)])
 
-    def test_no_long_press_where_out_says_no(self):
+    def test_touch_on_keyboard_is_forwarded_at_once(self):
         e, out = engine()
-        out.no_long_press = True                           # e.g. on the on-screen keyboard
-        e.frame(0.00, frame(down(0, 5, 100, 100), touch=1))
-        self.assertAlmostEqual(e.deadline(), T.HOLD)
-        e.tick(0.06)
+        out.keyboard_from = 0.66
+        e.frame(0.00, frame(down(0, 5, 100, 0.9 * 188), touch=1))
         self.assertEqual(tracking_ids(out.ts), [5])
+        self.assertIsNone(e.deadline())
+
+    def test_no_long_press_on_keyboard(self):
+        e, out = engine()
+        out.keyboard_from = 0.66
+        e.frame(0.00, frame(down(0, 5, 100, 0.9 * 188), touch=1))
         e.tick(1.0)
         self.assertEqual(out.clicks, [])
+        e.frame(1.1, frame(up(0), touch=0))
+        self.assertEqual(tracking_ids(out.ts), [5, -1])
+
+    def test_fast_overlapping_taps_on_keyboard_all_pass(self):
+        e, out = engine()
+        out.keyboard_from = 0.66
+        e.frame(0.00, frame(down(0, 5, 100, 170), touch=1))
+        e.frame(0.02, frame(down(1, 6, 140, 170)))
+        e.frame(0.04, frame(up(0)))
+        e.frame(0.06, frame(up(1), touch=0))
+        self.assertEqual(tracking_ids(out.ts), [5, 6, -1, -1])
+        self.assertEqual(out.tp, [])
+
+    def test_three_fingers_typing_on_keyboard_stay_touches(self):
+        e, out = engine()
+        out.keyboard_from = 0.66
+        e.frame(0.00, frame(down(0, 5, 100, 170), touch=1))
+        e.frame(0.02, frame(down(1, 6, 140, 170)))
+        e.frame(0.03, frame(down(2, 7, 180, 170)))
+        e.frame(0.05, frame(move(2, 200, 170)))
+        e.frame(0.06, frame(up(0), up(1), up(2), touch=0))
+        self.assertEqual(tracking_ids(out.ts), [5, 6, 7, -1, -1, -1])
+        self.assertEqual(out.tp, [])
+
+    def test_long_press_still_works_above_keyboard(self):
+        e, out = engine()
+        out.keyboard_from = 0.66
+        e.frame(0.00, frame(down(0, 5, 100, 50), touch=1))
+        e.tick(1.0)
+        self.assertEqual(len(out.clicks), 1)
 
     def test_second_finger_cancels_the_long_press(self):
         e, out = engine()
@@ -287,6 +321,19 @@ class EdgeSwipes(unittest.TestCase):
             e, out = engine()
             self.swipe(e, *start, *end)
             self.assertEqual(out.actions, [name], name)
+
+    def test_no_edge_action_from_keyboard(self):
+        e, out = engine()
+        out.keyboard_from = 0.66
+        self.swipe(e, 283, 170, 250, 171)                  # right edge, inside the keyboard
+        self.assertEqual(out.actions, [])
+        self.assertEqual(tracking_ids(out.ts), [7, -1])
+
+    def test_bottom_edge_swipe_still_works_without_keyboard(self):
+        e, out = engine()
+        out.keyboard_from = None
+        self.swipe(e, 140, 187, 141, 150)
+        self.assertEqual(out.actions, ["bottom"])
 
     def test_short_or_inner_swipes_do_nothing(self):
         e, out = engine()

@@ -7,8 +7,9 @@ Grabs the real touchscreen so that apps only see what touchlogic.Engine forwards
     touchpad gestures (columns, workspaces, overview — the view follows the fingers);
   * 1-finger swipes from a screen edge run ACTIONS;
   * a 1-finger press and hold becomes a right click, sent by a virtual absolute
-    pointer (not on the on-screen keyboard, wvkbd or squeekboard, where a key must
-    light up as soon as it is touched and repeat while held).
+    pointer;
+  * touches on the on-screen keyboard (kyo-osk) go through at once, with no hold,
+    no long press and no edge action, so keys light up and repeat as expected.
 If touchd dies the grab goes away with it and the touchscreen works directly again.
 Started (and restarted) by ../gestures.sh. Needs python-evdev, read access to the
 touchscreen (udev rule 70-z13-touchscreen) and write access to /dev/uinput.
@@ -39,8 +40,8 @@ ACTIONS = {
     "left": ["qs", "ipc", "call", "shell", "drawer"],
 }
 PAD_RES = 12  # virtual touchpad units per mm
-OSK_STATE = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "osk-visible")
-OSK_HEIGHT = (400, 300)  # wvkbd height in logical px, portrait / landscape (-H / -L in ../osk.sh)
+# kyo-osk writes its visible height here (logical px, 0 when hidden)
+OSK_HEIGHT = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "kyo-osk-height")
 POINTER_MAX = 65535
 TOOLS = {1: E.BTN_TOOL_FINGER, 2: E.BTN_TOOL_DOUBLETAP, 3: E.BTN_TOOL_TRIPLETAP, 4: E.BTN_TOOL_QUADTAP}
 
@@ -159,70 +160,18 @@ def to_global(outputs, fx, fy):
     return (gx - x0) / max(1, x1 - x0), (gy - y0) / max(1, y1 - y0)
 
 
-class Squeekboard(threading.Thread):
-    """Follows squeekboard's D-Bus Visible property, and knows its height."""
-
-    BUS = ["--session", "--dest", "sm.puri.OSK0", "--object-path", "/sm/puri/OSK0"]
-
-    def __init__(self):
-        super().__init__(daemon=True)
-        self.visible = False
-        self.scale = (1.0, 1.0)   # gsettings sm.puri.Squeekboard, landscape / portrait
-
-    def _read(self):
-        try:
-            out = subprocess.run(["gdbus", "call"] + self.BUS + ["--method", "org.freedesktop.DBus.Properties.Get",
-                                 "sm.puri.OSK0", "Visible"], capture_output=True, text=True, timeout=2).stdout
-            self.visible = "true" in out
-        except Exception:
-            self.visible = False
-        try:
-            self.scale = tuple(float(subprocess.run(
-                ["gsettings", "get", "sm.puri.Squeekboard", f"scale-in-{k}-screen-orientation"],
-                capture_output=True, text=True, timeout=2).stdout) for k in ("horizontal", "vertical"))
-        except Exception:
-            pass
-
-    def run(self):
-        while True:
-            try:
-                mon = subprocess.Popen(["gdbus", "monitor"] + self.BUS, stdout=subprocess.PIPE,
-                                       stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, text=True)
-                self._read()
-                for line in mon.stdout:
-                    if "'Visible': <true>" in line:
-                        self.visible = True
-                    elif "'Visible': <false>" in line or "does not have an owner" in line:
-                        self.visible = False
-                    elif "is owned by" in line:
-                        self._read()
-            except Exception:
-                pass
-            self.visible = False
-            time.sleep(5)
-
-    def fraction(self, o):
-        """Height of the keyboard / height of the screen, as squeekboard 1.43 sizes it
-        (state.rs, get_preferred_height_and_arrangement) on the Z13: "wide" layout,
-        a third of the height in landscape, 5/16 of the width in portrait."""
-        if o["width"] > o["height"]:
-            f = self.scale[0] / 3
-        else:
-            f = self.scale[1] * 5 / 16 * o["width"] / o["height"]
-        return min(f, 2 / 3)
-
-
-def osk_visible():
+def keyboard_height():
+    """kyo-osk's visible height in logical px; 0 when hidden, absent or unreadable."""
     try:
-        with open(OSK_STATE) as f:
-            return f.read().strip() == "on"
-    except OSError:
-        return False
+        with open(OSK_HEIGHT) as f:
+            return max(0, int(f.read().strip()))
+    except (OSError, ValueError):
+        return 0
 
 
 class Out:
-    def __init__(self, screen, pad, pointer, tr, squeek):
-        self.screen, self.pad, self.pointer, self.tr, self.squeek = screen, pad, pointer, tr, squeek
+    def __init__(self, screen, pad, pointer, tr):
+        self.screen, self.pad, self.pointer, self.tr = screen, pad, pointer, tr
 
     def touchscreen(self, events):
         for (t, c, v) in events:
@@ -231,17 +180,13 @@ class Out:
     def touchpad(self, fingers):
         self.pad.fingers(fingers)
 
-    def long_press_ok(self, fx, fy):
-        """No long press on the on-screen keyboard (bottom of the internal screen)."""
+    def on_keyboard(self, fx, fy):
+        """True on kyo-osk's keys (bottom of the internal screen)."""
         o = self.tr.outputs.get(OUTPUT)
-        if not o:
-            return True
-        kbd = 0.0
-        if osk_visible():
-            kbd = (OSK_HEIGHT[1] if o["width"] > o["height"] else OSK_HEIGHT[0]) / o["height"]
-        if self.squeek.visible:
-            kbd = max(kbd, self.squeek.fraction(o))
-        return kbd == 0 or fy < 1 - kbd - 0.02   # small margin above the keys
+        h = keyboard_height()
+        if not o or not h:
+            return False
+        return fy >= 1 - h / o["height"]
 
     def right_click(self, fx, fy):
         gx, gy = to_global(self.tr.outputs, fx, fy)
@@ -268,9 +213,7 @@ def main():
     tr = Transform()
     tr.poll()
     tr.start()
-    squeek = Squeekboard()
-    squeek.start()
-    engine = T.Engine(Out(screen, pad, pointer, tr, squeek), size=(ax.max, ay.max),
+    engine = T.Engine(Out(screen, pad, pointer, tr), size=(ax.max, ay.max),
                       res=(ax.resolution or 12, ay.resolution or 11), transform=lambda: tr.value)
 
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))

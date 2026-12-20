@@ -8,7 +8,8 @@ through Engine.frame():
   * 1 still finger -> held back until it moves TAP_MM or lifts (then forwarded as is);
                    still there after LONG seconds -> right click where it landed, and
                    the app never sees that touch (like Windows' press and hold).
-                   out.long_press_ok() can turn this off for a spot (on-screen keyboard).
+  * a finger landing on the on-screen keyboard (out.on_keyboard()) -> forwarded at
+                   once: no hold, no long press, no edge action (fast typing).
   * 3-4 fingers  -> never reach apps; once they have moved START_MM they drive a
                    virtual touchpad, so niri runs its own touchpad gestures (the view
                    follows the fingers). A lift or extra finger ends the gesture.
@@ -56,7 +57,7 @@ def to_view(dx, dy, transform):
 class Engine:
     def __init__(self, out, size, res, transform=lambda: "Normal"):
         """out: touchscreen(events), touchpad(fingers mm | []), action(edge),
-        long_press_ok(fx, fy) -> bool, right_click(fx, fy) (fx, fy: 0..1 of the rotated screen)
+        on_keyboard(fx, fy) -> bool, right_click(fx, fy) (fx, fy: 0..1 of the rotated screen)
         size: raw (max_x, max_y); res: raw units per mm (x, y); transform(): niri transform."""
         self.out, self.res, self.transform = out, res, transform
         self.panel = (size[0] / res[0], size[1] / res[1])  # mm
@@ -67,6 +68,7 @@ class Engine:
         self.buf, self.buf_slot, self.until = [], 0, None
         self.t0, self.long_ok = 0.0, False
         self.sess_max, self.sess_start, self.last1 = 0, None, None
+        self.kbd = False   # this session started on the on-screen keyboard
         self.g = None
 
     # ---------- geometry ----------
@@ -128,9 +130,13 @@ class Engine:
                 self._forward(events, before_slot)
             elif n >= 3:
                 self._start_gesture()
+            elif n == 1 and self.out.on_keyboard(*self._frac(self.last1)):
+                self.sess_max, self.sess_start, self.kbd = 1, self.last1[:], True
+                self._forward(events, before_slot)
+                self.state = PASS
             else:
                 self.sess_max, self.sess_start = n, self.last1[:] if n == 1 else None
-                self.long_ok = n == 1 and bool(self.out.long_press_ok(*self._frac(self.sess_start)))
+                self.long_ok = n == 1
                 self.t0 = t
                 self.state, self.buf, self.buf_slot = HOLDING, [events], before_slot
                 self.until = t + (LONG if self.long_ok else HOLD)
@@ -150,7 +156,7 @@ class Engine:
                     self._flush()
                     self.state = PASS
         elif self.state == PASS:
-            if n >= 3:
+            if n >= 3 and not self.kbd:        # typing fast on the keyboard is not a gesture
                 self._release(before)
                 self._start_gesture()
             else:
@@ -204,7 +210,8 @@ class Engine:
 
     def _session_end(self):
         self.state = IDLE
-        if self.sess_max == 1 and self.sess_start and self.last1:
+        kbd, self.kbd = self.kbd, False
+        if not kbd and self.sess_max == 1 and self.sess_start and self.last1:
             edge = self._edge(self.sess_start, self.last1)
             if edge:
                 self.out.action(edge)
