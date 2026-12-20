@@ -15,8 +15,10 @@ through Engine.frame():
                    follows the fingers). A lift or extra finger ends the gesture.
   * 3 fingers down and lifted within TAP3 without moving START_MM -> out.tap3(fx, fy)
                    at their centre (touchd opens the window menu there).
-  * 1-finger swipe from a screen edge -> action "bottom" / "right" / "top" / "left"
-                   (still forwarded to the app, like lisgd did).
+  * 1-finger swipe from a screen edge -> action "bottom" / "right" / "top" / "left",
+                   with where the finger lifted (still forwarded to the app, like lisgd did,
+                   except from the left edge: held back while it heads right, so an app's
+                   drag area there (Zen's sidebar) never moves the window under "back").
 Positions handed to out.touchpad() are in mm, in screen (rotated) orientation.
 """
 
@@ -45,7 +47,7 @@ PAD_MM_PER_VIEW_WIDTH = 1707 / 15
 def follow_scale(view_width_mm):
     return PAD_MM_PER_VIEW_WIDTH / view_width_mm
 
-IDLE, HOLDING, PASS, GESTURE, DRAIN = range(5)
+IDLE, HOLDING, PASS, GESTURE, DRAIN, EDGE = range(6)
 
 
 def pid_is(pid, name):
@@ -94,7 +96,8 @@ def to_view(dx, dy, transform):
 
 class Engine:
     def __init__(self, out, size, res, transform=lambda: "Normal"):
-        """out: touchscreen(events), touchpad(fingers mm | []), action(edge),
+        """out: touchscreen(events), touchpad(fingers mm | []), action(edge, fx, fy) (fx, fy:
+        where the finger lifted),
         on_keyboard(fx, fy) -> bool, right_click(fx, fy) (fx, fy: 0..1 of the rotated screen),
         tap() (a one-finger tap outside the keyboard just reached the apps),
         tap3(fx, fy) (a 3-finger tap, at the fingers' centre)
@@ -196,6 +199,27 @@ class Engine:
                     self.until = min(self.until, self.t0 + HOLD)
                     self.tick(t)
                 elif self._moved(self.last1):      # a drag or a scroll, not a long press
+                    if self._heading_right_from_left_edge():
+                        self.state, self.until = EDGE, None
+                    else:
+                        self._flush()
+                        self.state = PASS
+        elif self.state == EDGE:
+            if n >= 3:
+                self.buf = []
+                self._start_gesture(t)
+            else:
+                self.buf.append(events)
+                if n == 0:
+                    if self._edge(self.sess_start, self.last1) == "left":
+                        self.buf = []              # the app never saw this touch
+                        self.out.action("left", *self._frac(self.last1))
+                        self.state = IDLE
+                        self.sess_max, self.sess_start, self.last1 = 0, None, None
+                    else:                          # too short after all: the app gets it now
+                        self._flush()
+                        self._session_end()
+                elif n >= 2 or not self._heading_right_from_left_edge():
                     self._flush()
                     self.state = PASS
         elif self.state == PASS:
@@ -209,7 +233,7 @@ class Engine:
         elif self.state == GESTURE:
             self._gesture(t, n)
         elif self.state == DRAIN:
-            if set(self.ids) - before:       # a finger landed again: not a tap
+            if set(self.ids) - before or self._tap3_moved():   # not a tap after all
                 self.tap3 = None
             if n == 0:
                 self.state = IDLE
@@ -261,8 +285,15 @@ class Engine:
         if not kbd and self.sess_max == 1 and self.sess_start and self.last1:
             edge = self._edge(self.sess_start, self.last1)
             if edge:
-                self.out.action(edge)
+                self.out.action(edge, *self._frac(self.last1))
         self.sess_max, self.sess_start, self.last1 = 0, None, None
+
+    def _heading_right_from_left_edge(self):
+        """One finger that landed in the left edge zone and has moved mostly rightwards."""
+        (x0, y0), _ = self._view_point(self.sess_start)
+        (x1, y1), _ = self._view_point(self.last1)
+        dx, dy = x1 - x0, y1 - y0
+        return x0 <= EDGE_MM and dx > 0 and abs(dy) < dx
 
     def _edge(self, start, end):
         (x0, y0), (vw, vh) = self._view_point(start)
@@ -283,7 +314,21 @@ class Engine:
         self.sess_max, self.sess_start, self.last1 = 0, None, None
         self.tap3 = None
         slots = sorted(self.ids)
-        self.g = {"slots": slots, "c0": self._centroid(slots), "started": False, "t": t}
+        self.g = {"slots": slots, "c0": self._centroid(slots), "started": False, "t": t,
+                  "p0": {s: self.pos[s][:] for s in slots}}
+
+    def _tap3_moved(self):
+        """A finger of the gesture has travelled START_MM since it began (lifted ones
+        keep their last position): a swipe that lost a contact, not a tap."""
+        if not self.tap3:
+            return False
+        p0 = self.g["p0"]
+        for s in p0:
+            if s in self.pos:
+                dx, dy = self._mm((self.pos[s][0] - p0[s][0], self.pos[s][1] - p0[s][1]))
+                if (dx * dx + dy * dy) ** 0.5 >= START_MM:
+                    return True
+        return False
 
     def _tap3_start(self):
         """The fingers of a gesture that never moved start lifting: a 3-finger tap if
@@ -326,6 +371,7 @@ class Engine:
             if n > len(g["slots"]):          # 4th finger landing a little late
                 g["slots"] = sorted(self.ids)
                 g["c0"] = self._centroid(g["slots"])
+                g["p0"] = {s: self.pos[s][:] for s in g["slots"]}
                 return
             if n < len(g["slots"]):          # a finger left before anything happened
                 self._tap3_start()

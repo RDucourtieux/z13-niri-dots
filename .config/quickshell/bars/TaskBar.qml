@@ -284,35 +284,6 @@ PanelWindow {
         onTriggered: { if (!updateProc.running) updates.poll() }
     }
     
-    // Battery
-    QtObject {
-        id: batLogic
-        property bool f20: false
-        property bool f10: false
-
-        // Already low when the shell starts
-        Component.onCompleted: check(Lib.Battery.percent, Lib.Battery.discharging)
-
-        function check(cap, discharging) {
-            if (!discharging) {
-                f20 = false; f10 = false; return
-            }
-            if (cap === 0) return
-            if (cap <= 10 && !f10) {
-                Lib.Shell.det("notify-send -u critical 'Battery Critically Low' 'Please Plug in your Charger'")
-                f10 = true; f20 = true
-            } else if (cap <= 20 && cap > 10 && !f20) {
-                Lib.Shell.det("notify-send 'Battery Low' 'Please Plug in your Charger'")
-                f20 = true
-            }
-        }
-    }
-    
-    Connections {
-        target: Lib.Battery
-        function onPercentChanged() { batLogic.check(Lib.Battery.percent, Lib.Battery.discharging) }
-        function onStateChanged()   { batLogic.check(Lib.Battery.percent, Lib.Battery.discharging) }
-    }
 
     // ----------------------------------------------- 
     // UTILITIES

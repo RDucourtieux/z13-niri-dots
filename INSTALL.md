@@ -161,6 +161,7 @@ Each script below sets up one thing, asks for your password (it writes system fi
 ./z13/install-power-key.sh     # power key suspends cleanly (no suspend loop)
 ./z13/install-lid-holdoff.sh   # back to sleep after 5 s if woken with the lid closed
 ./z13/install-fnkeys.sh        # Fn+F12 airplane mode, Fn+Esc Fn lock, Fn+F10 touchpad
+./z13/install-bt-audio.sh      # Bluetooth headphones/DAC back with sound after sleep (no sudo)
 ```
 
 What each one writes:
@@ -173,6 +174,7 @@ What each one writes:
 | `install-power-key.sh` | `/etc/systemd/logind.conf.d/z13-power-key.conf` |
 | `install-lid-holdoff.sh` | `/etc/systemd/logind.conf.d/z13-lid-holdoff.conf` |
 | `install-fnkeys.sh` | `/etc/systemd/system/z13-fnkeys.service` and `/usr/local/lib/z13/z13-fnkeys.py` (the kernel drops these three keys; the service reads them on the keyboard itself) |
+| `install-bt-audio.sh` | Nothing in the system: a user service, `~/.config/systemd/user/bt-a2dp-guard.service` and `~/.local/lib/z13/bt-a2dp-guard.sh`. Some Bluetooth audio devices (e.g. HiBy W4) come back from sleep connected over Bluetooth LE only: "connected", but with no sound. The service then connects their classic audio profile (A2DP). Log: `journalctl --user -u bt-a2dp-guard` |
 
 Two more fixes have no script yet:
 
@@ -282,6 +284,8 @@ sudo rm -f /etc/udev/rules.d/70-z13-{touchscreen,lightbar,panel-power}.rules \
 sudo systemctl disable --now z13-fnkeys.service 2>/dev/null
 sudo rm -f /etc/systemd/system/z13-fnkeys.service /usr/local/lib/z13/z13-fnkeys.py
 sudo udevadm control --reload && sudo systemctl reload systemd-logind
+systemctl --user disable --now bt-a2dp-guard.service 2>/dev/null
+rm -f ~/.config/systemd/user/bt-a2dp-guard.service ~/.local/lib/z13/bt-a2dp-guard.sh
 ```
 
 If you copied the keyd file, also run `sudo systemctl disable --now keyd && sudo rm /etc/keyd/default.conf`. Finally, `rm -rf ~/z13-niri-dots` deletes the repository.

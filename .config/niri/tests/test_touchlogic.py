@@ -48,8 +48,9 @@ class Out:
     def touchpad(self, fingers):
         self.tp.append(fingers)
 
-    def action(self, name):
+    def action(self, name, fx, fy):
         self.actions.append(name)
+        self.ends.append((round(fx, 3), round(fy, 3)))
 
     def on_keyboard(self, fx, fy):
         return self.keyboard_from is not None and fy >= self.keyboard_from
@@ -65,12 +66,13 @@ class Out:
 
     clicks = None
     menus = None
+    ends = None               # where the finger lifted, for each edge action
     keyboard_from = None      # fraction of the screen height where the keyboard starts
 
 
 def engine(transform="Normal"):
     out = Out()
-    out.clicks, out.menus = [], []
+    out.clicks, out.menus, out.ends = [], [], []
     return T.Engine(out, size=SIZE, res=RES, transform=lambda: transform), out
 
 
@@ -121,6 +123,23 @@ class ThreeFingerTap(unittest.TestCase):
         e.frame(0.0, frame(down(0, 1, 100, 80), down(1, 2, 120, 80), down(2, 3, 140, 80),
                            down(3, 4, 160, 80), touch=1))
         e.frame(0.10, frame(up(0), up(1), up(2), up(3), touch=0))
+        self.assertEqual(out.menus, [])
+
+    def test_swipe_losing_a_finger_early_is_not_a_tap(self):
+        # touchscreens drop a contact during fast swipes: the other two still travel
+        e, out = engine()
+        self.three_down(e)
+        e.frame(0.03, frame(up(0)))
+        e.frame(0.10, frame(move(1, 150, 80), move(2, 170, 80)))
+        e.frame(0.20, frame(move(1, 180, 80), move(2, 200, 80)))
+        e.frame(0.25, frame(up(1), up(2), touch=0))
+        self.assertEqual(out.menus, [])
+
+    def test_swipe_moving_in_its_last_frame_is_not_a_tap(self):
+        e, out = engine()
+        self.three_down(e)
+        e.frame(0.03, frame(up(0)))
+        e.frame(0.15, frame(move(1, 160, 80), move(2, 180, 80), up(1), up(2), touch=0))
         self.assertEqual(out.menus, [])
 
     def test_menu_needs_every_finger_up(self):
@@ -413,6 +432,49 @@ class EdgeSwipes(unittest.TestCase):
             e, out = engine()
             self.swipe(e, *start, *end)
             self.assertEqual(out.actions, [name], name)
+
+    def test_edge_action_says_where_the_finger_lifted(self):
+        # the left edge clicks "back" there, in the window under the finger
+        e, out = engine()
+        self.swipe(e, 1, 90, 40, 91)
+        self.assertEqual(out.actions, ["left"])
+        self.assertEqual(out.ends, [(round(40 * RES[0] / SIZE[0], 3), round(91 * RES[1] / SIZE[1], 3))])  # mm / panel mm
+
+    def test_left_edge_swipe_never_reaches_the_app(self):
+        # forwarded, it dragged Zen's sidebar (a window drag area) and moved the window
+        e, out = engine()
+        e.frame(0.00, frame(down(0, 7, 1, 90), touch=1))
+        e.frame(0.05, frame(move(0, 10, 90)))
+        e.frame(0.10, frame(move(0, 40, 91)))
+        e.frame(0.15, frame(up(0), touch=0))
+        self.assertEqual(out.actions, ["left"])
+        self.assertEqual(out.ts, [])
+        self.assertEqual(out.taps, 0)
+
+    def test_left_edge_tap_still_reaches_the_app(self):
+        e, out = engine()
+        e.frame(0.00, frame(down(0, 7, 1, 90), touch=1))
+        e.frame(0.08, frame(up(0), touch=0))
+        self.assertEqual(tracking_ids(out.ts), [7, -1])
+        self.assertEqual(out.actions, [])
+
+    def test_vertical_scroll_at_the_left_edge_reaches_the_app(self):
+        e, out = engine()
+        e.frame(0.00, frame(down(0, 7, 2, 90), touch=1))
+        e.frame(0.05, frame(move(0, 3, 110)))
+        self.assertEqual(tracking_ids(out.ts), [7])        # forwarded while the finger is down
+        e.frame(0.10, frame(move(0, 3, 140)))
+        e.frame(0.15, frame(up(0), touch=0))
+        self.assertEqual(tracking_ids(out.ts), [7, -1])
+        self.assertEqual(out.actions, [])
+
+    def test_left_edge_drag_too_short_reaches_the_app_at_the_lift(self):
+        e, out = engine()
+        e.frame(0.00, frame(down(0, 7, 1, 90), touch=1))
+        e.frame(0.05, frame(move(0, 10, 90)))
+        e.frame(0.10, frame(up(0), touch=0))
+        self.assertEqual(tracking_ids(out.ts), [7, -1])
+        self.assertEqual(out.actions, [])
 
     def test_no_edge_action_from_keyboard(self):
         e, out = engine()

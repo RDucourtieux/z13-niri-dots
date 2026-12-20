@@ -340,7 +340,7 @@ Item {
 
                 SToggle { label: "Lightbar"; help: "On: the light window on the back takes the keyboard's brightness and color. Off: dark."; checked: Lib.Configuration.lightbarFollow
                     onToggled: (v) => { Lib.Configuration.lightbarFollow = v; Lib.Configuration.save() } }
-                SToggle { label: "Touchscreen gestures"; help: "From an edge: bottom = on-screen keyboard, right = hub, top = Z13 panel, left = launcher. 3 and 4 fingers: workspaces."; checked: Lib.Configuration.touchGestures
+                SToggle { label: "Touchscreen gestures"; help: "From an edge: bottom = on-screen keyboard, right = hub, top = Z13 panel, left = back (as in a browser). 3 and 4 fingers: workspaces."; checked: Lib.Configuration.touchGestures
                     onToggled: (v) => { Lib.Configuration.touchGestures = v; Lib.Configuration.save() } }
             }
 

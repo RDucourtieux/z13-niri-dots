@@ -14,6 +14,8 @@ Singleton {
     readonly property real barScale: tablet ? 1.3 : 1.0
     readonly property int barExtra: Math.round(56 * (barScale - 1))
     readonly property bool oskVisible: String(oskFile.text()).trim() === "on"
+    // Height the keyboard takes at the bottom of the screen (logical px, 0 when hidden)
+    readonly property int oskHeight: oskVisible ? (parseInt(String(oskHeightFile.text()).trim()) || 0) : 0
 
     readonly property string osk: Quickshell.env("HOME") + "/.config/niri/scripts/osk.sh"
     function toggleOsk() { Quickshell.execDetached([root.osk]) }
@@ -38,6 +40,13 @@ Singleton {
 
     property FileView oskFile: FileView {
         path: Quickshell.env("XDG_RUNTIME_DIR") + "/osk-visible"
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+    }
+
+    property FileView oskHeightFile: FileView {
+        path: Quickshell.env("XDG_RUNTIME_DIR") + "/kyo-osk-height"
         watchChanges: true
         printErrors: false
         onFileChanged: reload()

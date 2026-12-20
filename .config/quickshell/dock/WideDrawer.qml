@@ -33,9 +33,22 @@ PanelWindow {
 
     property rect launcherHole: Qt.rect(0, 0, 0, 0)
 
+    // Space from the screen bottom to the top of the on-screen keyboard (it sits
+    // on the taskbar), 0 when hidden: the panel rises above it
+    readonly property int oskReserve: Lib.TabletMode.oskHeight > 0 ? Lib.Configuration.taskbarExclusiveZone + Lib.TabletMode.barExtra + Lib.TabletMode.oskHeight : 0
+
     mask: Region {
         width: drawerWin.width
         height: drawerWin.height
+
+        // On-screen keyboard strip: its keys stay usable when the drawer is stacked above it
+        Region {
+            intersection: Intersection.Subtract
+            x: 0
+            y: drawerWin.height - drawerWin.oskReserve
+            width: drawerWin.oskReserve > 0 ? drawerWin.width : 0
+            height: drawerWin.oskReserve
+        }
 
         Region {
             intersection: Intersection.Subtract
@@ -81,7 +94,10 @@ PanelWindow {
         loadFavorites()
         Lib.Clipboard.reload()
         if (!hasLoadedApps) { hasLoadedApps = true; loadApps() }
-        Qt.callLater(() => searchField.forceActiveFocus())
+        // Tablet mode: a focused field would pop the on-screen keyboard up at once;
+        // tapping the search field brings it up instead
+        if (Lib.TabletMode.tablet) searchField.focus = false
+        else Qt.callLater(() => searchField.forceActiveFocus())
     }
 
     function close() {
@@ -495,7 +511,11 @@ PanelWindow {
         anchors.left: parent.left
         anchors.bottom: parent.bottom
         anchors.leftMargin: 10
-        anchors.bottomMargin: 50
+        // Above the on-screen keyboard when it is up, without leaving the screen
+        anchors.bottomMargin: drawerWin.oskReserve > 0
+            ? Math.max(50, Math.min(drawerWin.oskReserve + 8, drawerWin.height - height - 8))
+            : 50
+        Behavior on anchors.bottomMargin { NumberAnimation { duration: 250; easing.type: Easing.OutCubic } }
         z: 1
 
         property real activeHeight: drawerWin.isOpen ? height : 0

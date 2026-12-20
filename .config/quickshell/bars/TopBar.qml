@@ -122,36 +122,6 @@ PanelWindow {
             if (!updateProc.running) updates.poll()
         }
     }
-    // 6.2 Battery Notifications
-    QtObject {
-        id: batLogic
-        property bool f20: false
-        property bool f10: false
-
-        // Already low when the shell starts
-        Component.onCompleted: check(Lib.Battery.percent, Lib.Battery.discharging)
-
-        function check(cap, discharging) {
-            if (!discharging) {
-                f20 = false; f10 = false; return
-            }
-            if (cap === 0) return
-            // Critical 10%
-            if (cap <= 10 && !f10) {
-                win.det("notify-send -u critical 'Battery Critically Low' 'Please Plug in your Charger'")
-                f10 = true; f20 = true
-            // Warning 20%
-            } else if (cap <= 20 && cap > 10 && !f20) {
-                win.det("notify-send 'Battery Low' 'Please Plug in your Charger'")
-                f20 = true
-            }
-        }
-    }
-    Connections {
-        target: Lib.Battery
-        function onPercentChanged() { batLogic.check(Lib.Battery.percent, Lib.Battery.discharging) }
-        function onStateChanged()   { batLogic.check(Lib.Battery.percent, Lib.Battery.discharging) }
-    }
 
     // --- ICON MAP ---
     function getIcon(cls) {
