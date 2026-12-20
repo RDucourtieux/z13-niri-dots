@@ -8,4 +8,5 @@ pub mod route;
 pub mod theme;
 pub mod render;
 pub mod ipc;
+pub mod settings;
 pub mod slide;

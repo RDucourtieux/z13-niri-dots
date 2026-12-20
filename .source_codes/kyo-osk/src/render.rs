@@ -4,7 +4,7 @@
 //! final transform, so glyph outlines stay vector until rasterised.
 
 use crate::gesture::Feedback;
-use crate::layout::{KeyAction, KeyRect, Layout, Special, GAP, PAD};
+use crate::layout::{KeyAction, KeyRect, Layout, Special, GAP};
 use crate::theme::Theme;
 use skrifa::instance::{Location, Size};
 use skrifa::outline::{DrawSettings, OutlinePen};
@@ -99,9 +99,12 @@ impl Renderer {
             }
             Some(Feedback::Accents(id, choices, sel)) => {
                 let boxes = popup_rects(l, *id, choices.len(), headroom);
-                if let (Some(first), Some(last)) = (boxes.first(), boxes.last()) {
+                if let Some(first) = boxes.first() {
+                    // boxes may run leftwards: the plate spans the leftmost to the rightmost
+                    let lo = boxes.iter().map(|b| b.0).fold(f32::MAX, f32::min);
+                    let hi = boxes.iter().map(|b| b.0 + b.2).fold(f32::MIN, f32::max);
                     let m = GAP;
-                    let plate = rrect(first.0 - m, first.1 - m, last.0 + last.2 - first.0 + 2.0 * m, first.3 + 2.0 * m, [KEY_RADIUS + m; 4]);
+                    let plate = rrect(lo - m, first.1 - m, hi - lo + 2.0 * m, first.3 + 2.0 * m, [KEY_RADIUS + m; 4]);
                     fill(&mut pm, &plate, theme.surface, ts);
                 }
                 for (i, (b, c)) in boxes.iter().zip(choices).enumerate() {
@@ -166,16 +169,15 @@ impl Renderer {
 }
 
 /// Boxes of the accent popup in pixmap logical coordinates: (x, y, w, h).
-/// One key-sized box per choice, in a row just above the key, kept on screen.
+/// One box per choice, in a row just above the key (see Layout::popup_boxes).
 pub fn popup_rects(l: &Layout, key: usize, n: usize, headroom: f32) -> Vec<(f32, f32, f32, f32)> {
     let Some(k) = l.keys.iter().find(|k| k.id == key) else { return Vec::new() };
     if n == 0 {
         return Vec::new();
     }
-    let total = n as f32 * k.w + (n - 1) as f32 * GAP;
-    let x0 = (k.x + k.w / 2.0 - total / 2.0).clamp(PAD.min(l.width - total), (l.width - PAD - total).max(0.0));
+    let (w, xs) = l.popup_boxes(k.id, n);
     let y = (k.y + headroom - GAP * 2.0 - k.h).max(GAP);
-    (0..n).map(|i| (x0 + i as f32 * (k.w + GAP), y, k.w, k.h)).collect()
+    xs.into_iter().map(|x| (x, y, w, k.h)).collect()
 }
 
 fn fallback_font() -> Option<std::path::PathBuf> {
@@ -250,7 +252,7 @@ fn rrect(x: f32, y: f32, w: f32, h: f32, r: [f32; 4]) -> SkPath {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::layout::{build, KeyAction, PageId};
+    use crate::layout::{build, KeyAction, PageId, Shape};
 
     fn font() -> std::path::PathBuf {
         std::path::PathBuf::from(std::env::var("HOME").unwrap()).join(".local/share/fonts/surface/Manrope[wght].ttf")
@@ -265,7 +267,7 @@ mod tests {
 
     #[test]
     fn pressed_key_is_drawn_in_accent() {
-        let l = build(PageId::Abc, false, false, 1000.0, 300.0, false);
+        let l = build(PageId::Abc, false, Shape::default(), 1000.0, 300.0);
         let g = l.keys.iter().find(|k| k.def.main == KeyAction::Char('g')).unwrap();
         let theme = Theme::default();
         let headroom = 100.0;
@@ -279,7 +281,7 @@ mod tests {
 
     #[test]
     fn headroom_is_transparent() {
-        let l = build(PageId::Abc, false, false, 1000.0, 300.0, false);
+        let l = build(PageId::Abc, false, Shape::default(), 1000.0, 300.0);
         let pm = Renderer::new(&font()).draw(&l, &[], None, &Theme::default(), 1.0, 100.0);
         assert_eq!(pm.pixel(10, 5).unwrap().alpha(), 0);
         assert_eq!(pm.width(), 1000);
@@ -288,14 +290,14 @@ mod tests {
 
     #[test]
     fn scale_multiplies_the_pixmap() {
-        let l = build(PageId::Abc, false, false, 1000.0, 300.0, false);
+        let l = build(PageId::Abc, false, Shape::default(), 1000.0, 300.0);
         let pm = Renderer::new(&font()).draw(&l, &[], None, &Theme::default(), 1.5, 100.0);
         assert_eq!((pm.width(), pm.height()), (1500, 600));
     }
 
     #[test]
     fn loupe_sits_in_the_headroom_above_the_key() {
-        let l = build(PageId::Abc, false, false, 1000.0, 300.0, false);
+        let l = build(PageId::Abc, false, Shape::default(), 1000.0, 300.0);
         let g = l.keys.iter().find(|k| k.def.main == KeyAction::Char('g')).unwrap();
         let theme = Theme::default();
         let headroom = 100.0;
@@ -307,7 +309,7 @@ mod tests {
 
     #[test]
     fn accent_popup_highlights_the_selected_choice() {
-        let l = build(PageId::Abc, false, false, 1000.0, 300.0, false);
+        let l = build(PageId::Abc, false, Shape::default(), 1000.0, 300.0);
         let e = l.keys.iter().find(|k| k.def.main == KeyAction::Char('e')).unwrap();
         let theme = Theme::default();
         let headroom = 100.0;
@@ -318,5 +320,24 @@ mod tests {
         assert!(near(px, theme.accent), "{px:?}");
         let px = pm.pixel((r[1].0 + 3.0) as u32, (r[1].1 + r[1].3 / 2.0) as u32).unwrap();
         assert!(near(px, theme.item), "{px:?}");
+    }
+
+    #[test]
+    fn leftward_popup_sits_on_one_plate() {
+        let l = build(PageId::Abc, false, Shape::default(), 1000.0, 300.0);
+        let p = l.keys.iter().find(|k| k.def.main == KeyAction::Char('.')).unwrap();
+        let theme = Theme::default();
+        let headroom = 100.0;
+        let choices = p.def.accents.clone();
+        let fb = Feedback::Accents(p.id, choices.clone(), 0);
+        let pm = Renderer::new(&font()).draw(&l, &[p.id], Some(&fb), &theme, 1.0, headroom);
+        let r = popup_rects(&l, p.id, choices.len(), headroom);
+        assert!(r[1].0 < r[0].0, "the period's popup grows leftwards");
+        // every gap between boxes is plate
+        for w in r.windows(2) {
+            let x = w[1].0 + w[1].2 + GAP / 2.0;
+            let px = pm.pixel(x as u32, (w[1].1 + w[1].3 / 2.0) as u32).unwrap();
+            assert!(near(px, theme.surface) && px.alpha() > 200, "gap at {x}: {px:?}");
+        }
     }
 }

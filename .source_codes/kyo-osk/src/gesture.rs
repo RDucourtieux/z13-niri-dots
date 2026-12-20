@@ -144,8 +144,10 @@ impl Gestures {
                 }
             }
             Mode::Accents(sel) => {
-                let n = k.def.accents.len();
-                let new = ((dx / k.w).round().max(0.0) as usize).min(n - 1);
+                // the box under the finger (see Layout::popup_boxes)
+                let (w, xs) = l.popup_boxes(tc.key, k.def.accents.len());
+                let dist = |bx: f32| (bx + w / 2.0 - x).abs();
+                let new = (0..xs.len()).min_by(|&a, &b| dist(xs[a]).total_cmp(&dist(xs[b]))).unwrap_or(sel);
                 if new != sel {
                     tc.mode = Mode::Accents(new);
                     feedback.push(Feedback::Accents(tc.key, k.def.accents.clone(), new));
@@ -211,10 +213,10 @@ impl Gestures {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::layout::{build, Layout, PageId};
+    use crate::layout::{build, Layout, PageId, Shape};
 
     fn abc() -> Layout {
-        build(PageId::Abc, false, false, 1706.0, 355.0, true)
+        build(PageId::Abc, false, Shape { split: true, ..Shape::default() }, 1706.0, 355.0)
     }
 
     fn id_of(l: &Layout, main: KeyAction) -> usize {
@@ -288,6 +290,21 @@ mod tests {
         let (_, f) = g.motion(1, x + w, y, 1500, &l);
         assert_eq!(f, vec![Feedback::Accents(e, vec!['é', 'è', 'ê', 'ë'], 1)]);
         assert_eq!(g.up(1, 1600, &l).0, vec![text("è")]);
+    }
+
+    #[test]
+    fn period_bubble_follows_the_finger() {
+        let l = abc();
+        let mut g = Gestures::new();
+        let p = id_of(&l, c('.'));
+        let (x, y) = centre(&l, c('.'));
+        g.down(1, x, y, 1000, &l);
+        g.tick(1000 + LONG_MS, &l);
+        let accents = l.keys[p].def.accents.clone();
+        let (w, xs) = l.popup_boxes(p, accents.len());
+        let (_, f) = g.motion(1, xs[5] + w / 2.0, y, 1500, &l);
+        assert_eq!(f, vec![Feedback::Accents(p, accents.clone(), 5)]);
+        assert_eq!(g.up(1, 1600, &l).0, vec![Action::Text(accents[5].to_string())]);
     }
 
     #[test]
@@ -400,9 +417,9 @@ mod tests {
     fn taps_near_the_edge_still_type() {
         let l = abc();
         let mut g = Gestures::new();
-        let (_, y) = centre(&l, c('p'));
-        g.down(1, l.width - 10.0, y, 0, &l);
-        assert_eq!(g.up(1, 80, &l).0, vec![text("p")]);
+        let (_, y) = centre(&l, c('q'));
+        g.down(1, 10.0, y, 0, &l);
+        assert_eq!(g.up(1, 80, &l).0, vec![text("q")]);
         let (_, y) = centre(&l, s(Special::Backspace));
         assert_eq!(g.down(2, l.width - 10.0, y, 100, &l).0, vec![]);
         assert_eq!(g.up(2, 180, &l).0, vec![Action::Backspace]);

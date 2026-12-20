@@ -344,6 +344,55 @@ Item {
                     onToggled: (v) => { Lib.Configuration.touchGestures = v; Lib.Configuration.save() } }
             }
 
+            //  5b. ON-SCREEN KEYBOARD (kyo-osk reads its own file and applies it within 2 s)
+            SCard {
+                id: oskCard
+                label: "Keyboard"
+                Layout.fillWidth: true; Layout.fillHeight: true
+
+                property bool split: false
+                property bool numberRow: false
+                property string size: "normal"
+
+                function load() {
+                    var t = oskFile.text()
+                    var s = { split: false, number_row: false, size: "normal" }
+                    t.split("\n").forEach(function(line) {
+                        var i = line.indexOf("=")
+                        if (i < 0) return
+                        var k = line.slice(0, i).trim(), v = line.slice(i + 1).trim()
+                        if (k === "split" || k === "number_row") s[k] = v === "true"
+                        else if (k === "size" && ["small", "normal", "large"].indexOf(v) >= 0) s.size = v
+                    })
+                    split = s.split; numberRow = s.number_row; size = s.size
+                }
+                function save() {
+                    oskFile.setText("split = " + split + "\nnumber_row = " + numberRow + "\nsize = " + size + "\n")
+                }
+
+                FileView {
+                    id: oskFile
+                    path: Quickshell.env("HOME") + "/.config/kyo-osk/settings"
+                    watchChanges: true
+                    printErrors: false
+                    onLoaded: oskCard.load()
+                    onFileChanged: reload()
+                }
+
+                SToggle { label: "Split in landscape"; help: "Two halves, one per thumb, when the screen is in landscape. Off: one full-width keyboard."; checked: oskCard.split
+                    onToggled: (v) => { oskCard.split = v; oskCard.save() } }
+                SToggle { label: "Number row"; help: "Digits above the letters, without going to the ?123 page."; checked: oskCard.numberRow
+                    onToggled: (v) => { oskCard.numberRow = v; oskCard.save() } }
+                RowLayout {
+                    Layout.fillWidth: true; spacing: 6
+                    SLabel { text: "Height"; help: "Height of the on-screen keyboard." }
+                    Item { Layout.fillWidth: true }
+                    SBtn { label: "Small"; accent: oskCard.size === "small"; onTriggered: { oskCard.size = "small"; oskCard.save() } }
+                    SBtn { label: "Normal"; accent: oskCard.size === "normal"; onTriggered: { oskCard.size = "normal"; oskCard.save() } }
+                    SBtn { label: "Large"; accent: oskCard.size === "large"; onTriggered: { oskCard.size = "large"; oskCard.save() } }
+                }
+            }
+
 
             //  6. POWER MENU
             SCard {

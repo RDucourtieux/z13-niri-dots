@@ -12,9 +12,10 @@ use calloop_wayland_source::WaylandSource;
 use kyo_osk::gesture::{Action, Feedback, Gestures};
 use kyo_osk::ipc;
 use kyo_osk::keymap::Keymap;
-use kyo_osk::layout::{self, KeyAction, Layout, PageId, Special};
+use kyo_osk::layout::{self, KeyAction, Layout, PageId, Shape, Special};
 use kyo_osk::render::Renderer;
 use kyo_osk::route::Router;
+use kyo_osk::settings::Settings;
 use kyo_osk::theme::Theme;
 use kyo_osk::visibility::{Event, Visibility};
 use std::io::{BufRead, BufReader, Write};
@@ -112,6 +113,9 @@ struct Kbd {
     palette: PathBuf,
     palette_mtime: Option<SystemTime>,
     palette_checked: Instant,
+    settings: Settings,
+    settings_path: PathBuf,
+    settings_mtime: Option<SystemTime>,
     runtime: PathBuf,
 
     page: PageId,
@@ -130,6 +134,7 @@ impl Kbd {
     fn new(tablet: bool, qh: QueueHandle<App>) -> Self {
         let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
         let palette = home.join(".local/state/quickshell/lock-colors.json");
+        let settings_path = Settings::path(&home);
         Kbd {
             qh,
             vis: Visibility::new(tablet),
@@ -141,6 +146,9 @@ impl Kbd {
             palette_mtime: mtime(&palette),
             palette,
             palette_checked: Instant::now(),
+            settings: Settings::load(&settings_path),
+            settings_mtime: mtime(&settings_path),
+            settings_path,
             runtime: ipc::runtime_dir(),
             page: PageId::Abc,
             shift: false,
@@ -157,7 +165,12 @@ impl Kbd {
 
     fn rebuild(&mut self, app: &App) {
         let upper = self.shift || self.caps;
-        self.layout = layout::build(self.page, upper, self.extra_row, app.width(), app.kbd_height, app.landscape());
+        let shape = Shape {
+            extra_row: self.extra_row,
+            number_row: self.settings.number_row,
+            split: self.settings.split && app.landscape(),
+        };
+        self.layout = layout::build(self.page, upper, shape, app.width(), app.kbd_height);
         self.renderer.caps = self.caps;
         self.dirty = true;
     }
@@ -288,11 +301,23 @@ impl Kbd {
         }
     }
 
-    fn check_palette(&mut self) {
+    /// Re-reads the palette and the settings when their files changed.
+    fn check_files(&mut self, app: &mut App) {
         if self.palette_checked.elapsed() < PALETTE_POLL {
             return;
         }
         self.palette_checked = Instant::now();
+        let m = mtime(&self.settings_path);
+        if m != self.settings_mtime {
+            self.settings_mtime = m;
+            self.settings = Settings::load(&self.settings_path);
+            log::info!("settings {:?}", self.settings);
+            app.size = self.settings.size;
+            // the keys move: fingers down lose theirs
+            self.release_fingers();
+            app.resize(); // a new height arrives as a configure, then Redraw
+            self.rebuild(app);
+        }
         let m = mtime(&self.palette);
         if m != self.palette_mtime {
             self.palette_mtime = m;
@@ -357,6 +382,7 @@ fn run(tablet: bool) -> anyhow::Result<()> {
     let qh = queue.handle();
     let mut kbd = Kbd::new(tablet, qh.clone());
     let mut app = App::new(&globals, &qh, kbd.keymap.clone())?;
+    app.size = kbd.settings.size;
 
     let mut event_loop: EventLoop<App> = EventLoop::try_new()?;
     let handle = event_loop.handle();
@@ -402,7 +428,7 @@ fn run(tablet: bool) -> anyhow::Result<()> {
             kbd.apply(out, &mut app);
         }
         kbd.step_slide(&mut app);
-        kbd.check_palette();
+        kbd.check_files(&mut app);
         kbd.draw(&mut app);
         conn.flush()?;
     }

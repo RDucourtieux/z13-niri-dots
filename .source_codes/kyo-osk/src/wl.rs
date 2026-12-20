@@ -103,6 +103,8 @@ pub struct App {
     /// Keys-area height and the transparent headroom above it (loupe, accents).
     pub kbd_height: f32,
     pub headroom: f32,
+    /// Height factor from the size setting.
+    pub size: f32,
     /// How far the surface sits below its resting place (slide animation), logical px.
     offset: i32,
     /// Whether the surface reserves its band (false while hiding).
@@ -147,6 +149,7 @@ impl App {
             shown: None,
             kbd_height: 0.0,
             headroom: 0.0,
+            size: 1.0,
             offset: 0,
             reserving: true,
             queue: VecDeque::new(),
@@ -203,7 +206,7 @@ impl App {
     pub fn recompute_size(&mut self) {
         let (w, h) = self.screen;
         if w > 0.0 {
-            self.kbd_height = kyo_osk::layout::keyboard_height(w, h);
+            self.kbd_height = kyo_osk::layout::keyboard_height(w, h, self.size);
             self.headroom = (self.kbd_height * 0.36).round();
         }
     }
@@ -231,8 +234,8 @@ impl App {
         self.shown = Some(Shown { layer, viewport, _fractional: fractional, width: 0, configured: false });
     }
 
-    /// Re-applies the size after the screen rotated or the scale changed.
-    fn resize(&mut self) {
+    /// Re-applies the size after the screen rotated, the scale or the size setting changed.
+    pub fn resize(&mut self) {
         self.recompute_size();
         if let Some(s) = &self.shown {
             s.layer.set_size(0, (self.kbd_height + self.headroom) as u32);
