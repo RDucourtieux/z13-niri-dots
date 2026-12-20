@@ -1,0 +1,11 @@
+[Unit]
+Description=Reconnect Bluetooth audio (A2DP) when a device comes back over LE only
+After=pipewire.service wireplumber.service
+
+[Service]
+ExecStart=%h/.local/lib/z13/bt-a2dp-guard.sh
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
