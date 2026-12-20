@@ -15,6 +15,16 @@ xkb_symbols "basic" {
     include "us(basic)"
     include "level3(ralt_switch)"
 
+    // keyd sends the Ro key for AltGr (/etc/keyd/default.conf): Unity games
+    // such as Dofus 3 drop text typed while the RightAlt keycode is held.
+    // Its keysym is neutral (VoidSymbol) with an explicit Level3 action:
+    // Unity sees ISO_Level3_Shift as "AltGr held" and drops the text.
+    key <AB11> {
+        type[Group1] = "ONE_LEVEL",
+        symbols[Group1] = [ VoidSymbol ],
+        actions[Group1] = [ SetMods(modifiers=LevelThree) ]
+    };
+
     name[Group1] = "English (US, accents AltGr/Copilot)";
 
     // Copilot (remapped to right Super by keyd) -> Level5
@@ -32,4 +42,32 @@ xkb_symbols "basic" {
     key <AD07> { type[Group1] = "EIGHT_LEVEL_SEMIALPHABETIC", [ u, U, uacute, Uacute, ugrave, Ugrave, ucircumflex, udiaeresis ] };
     key <AD06> { type[Group1] = "EIGHT_LEVEL_SEMIALPHABETIC", [ y, Y, y, Y, y, Y, y, ydiaeresis ] };
     key <AB03> { type[Group1] = "EIGHT_LEVEL_SEMIALPHABETIC", [ c, C, ccedilla, Ccedilla, c, C, c, C ] };
+};
+
+// Plain US letters (2 levels) for Unity games such as Dofus 3, which misread
+// keymaps whose first group has 8-level letter keys. The Copilot key keeps the
+// same Level5 role as in "basic", so both groups agree on its modifier.
+// Used as the first group in niri: layout "kyo(us),kyo".
+partial alphanumeric_keys modifier_keys
+xkb_symbols "us" {
+    include "us(basic)"
+    include "level3(ralt_switch)"
+
+    // keyd sends the Ro key for AltGr (/etc/keyd/default.conf): Unity games
+    // such as Dofus 3 drop text typed while the RightAlt keycode is held.
+    // Its keysym is neutral (VoidSymbol) with an explicit Level3 action:
+    // Unity sees ISO_Level3_Shift as "AltGr held" and drops the text.
+    key <AB11> {
+        type[Group1] = "ONE_LEVEL",
+        symbols[Group1] = [ VoidSymbol ],
+        actions[Group1] = [ SetMods(modifiers=LevelThree) ]
+    };
+
+    name[Group1] = "English (US, Copilot = Level5)";
+
+    replace key <RWIN> {
+        type[Group1] = "ONE_LEVEL",
+        symbols[Group1] = [ ISO_Level5_Shift ]
+    };
+    modifier_map Mod3 { <RWIN> };
 };

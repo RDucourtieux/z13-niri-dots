@@ -11,7 +11,10 @@ input {
         xkb {
             //If you want to overwrite your keyboard layout,
             // uncomment the line below and change the layout accordingly.
-            layout "kyo" // US + accents: AltGr = acute, Copilot = grave, both = circumflex (~/.config/xkb/symbols/kyo)
+            // US + accents: AltGr = acute, Copilot = grave, both = circumflex (~/.config/xkb/symbols/kyo).
+            // "kyo(us)" comes first only for Unity games (Dofus 3), which read their
+            // key table from the first group; "kyo" (index 1) is made active in autostart.kdl.
+            layout "kyo(us),kyo"
         }
         numlock // Enable numlock on startup
     }
