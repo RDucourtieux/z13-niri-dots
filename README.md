@@ -109,6 +109,7 @@ In short: install the packages, clone this repository, link five folders into `~
 | `.config/quickshell/` | the shell |
 | `.config/hypr/` | volume, brightness, media, screenshot and wallpaper scripts, and the wallpapers. The name comes from surface-dots; nothing in it is Hyprland config |
 | `.config/xkb/` | the `kyo` keyboard layout |
+| `.config/swappy/` | the screenshot editor: Copy or Save closes it, since it has no close button for touch |
 | `z13/` | Z13 install scripts and system files (udev, logind, keyd, sleep hook), Google Calendar setup |
 | `.config/gtk-theme/` · `kvantum/` · `qt6ct/` · `color-schemes/` | Everforest themes for GTK, Qt and KDE apps: the ones the shell's theme switch selects |
 | `sddm/themes/surface/` | login theme matching the lock screen |

@@ -33,6 +33,11 @@ Item {
 
   implicitHeight: 52
 
+  function snap(cmd) {
+    root.closeRequested()
+    Lib.Shell.det(cmd)
+  }
+
 
   ColumnLayout {
       anchors.fill: parent
@@ -88,6 +93,40 @@ Item {
             RowLayout {
                 Layout.alignment: Qt.AlignRight
                 spacing: 7
+
+                // Screenshot, for tablet mode: closes the hub, then shoots the screen
+                // (Config.SNAP_CMD waits for the hub to be gone). Long press or right
+                // click picks an area: touchd turns a finger's long press into a right
+                // click, so the touch never reaches onLongPressed.
+                // margin: a 44px touch target around the 30px button
+                Rectangle {
+                    id: snapBtn
+                    width: 30; height: 30; radius: 12
+                    color: snapTap.pressed || snapHover.hovered ? root._subtleFillHover : root._subtleFill
+                    border.width: 1
+                    border.color: root._outline
+                    scale: snapTap.pressed ? 0.95 : 1.0
+                    Behavior on scale { Lib.SpringSnappy {} }
+                    Behavior on color  { ColorAnimation { duration: 150 } }
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "\u{F0100}"
+                        font.family: theme.iconFont
+                        font.pixelSize: 15
+                        color: root._textPrimary
+                        topPadding: 1
+                    }
+                    HoverHandler { id: snapHover; cursorShape: Qt.PointingHandCursor }
+                    TapHandler {
+                        id: snapTap
+                        margin: 7
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        onTapped: (eventPoint, button) => root.snap(button === Qt.RightButton
+                                                                    ? Config.SNAP_AREA_CMD : Config.SNAP_CMD)
+                        onLongPressed: root.snap(Config.SNAP_AREA_CMD)
+                    }
+                }
 
                 // 0. Battery Stats
                 Rectangle {

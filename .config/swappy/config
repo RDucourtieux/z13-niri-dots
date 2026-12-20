@@ -1,0 +1,6 @@
+[Default]
+# swappy has no close button, and Esc or q need a keyboard: in tablet mode the
+# window could not be closed. Copy or Save now closes it.
+early_exit=true
+# Save goes next to the other screenshots, not ~/Desktop.
+save_dir=$HOME/Pictures/Screenshots

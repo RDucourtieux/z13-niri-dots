@@ -51,8 +51,8 @@ git clone https://github.com/RDucourtieux/z13-niri-dots.git ~/z13-niri-dots
 cd ~/z13-niri-dots
 ./z13/install-deps.sh && ./z13/fonts.sh && sudo pacman -S --needed rust && ./z13/install-osk.sh   # needs paru, see step 1
 mkdir -p ~/config-backup
-for d in niri quickshell hypr rofi xkb; do [ -e ~/.config/$d ] && mv ~/.config/$d ~/config-backup/; done
-for d in niri quickshell hypr rofi xkb; do ln -s ~/z13-niri-dots/.config/$d ~/.config/$d; done
+for d in niri quickshell hypr rofi xkb swappy; do [ -e ~/.config/$d ] && mv ~/.config/$d ~/config-backup/; done
+for d in niri quickshell hypr rofi xkb swappy; do ln -s ~/z13-niri-dots/.config/$d ~/.config/$d; done
 ./z13/install-gestures.sh && ./z13/install-lightbar.sh && ./z13/install-panel-power.sh
 ./z13/install-power-key.sh && ./z13/install-lid-holdoff.sh && ./z13/install-fnkeys.sh
 niri validate
@@ -104,11 +104,11 @@ sudo pacman -S --needed rust && ./z13/install-osk.sh   # kyo-osk, the on-screen 
 
 ### 3. Back up your current config
 
-The next step replaces five folders in `~/.config`. This moves the ones you already have to `~/config-backup`, so nothing is lost:
+The next step replaces six folders in `~/.config`. This moves the ones you already have to `~/config-backup`, so nothing is lost:
 
 ```bash
 mkdir -p ~/config-backup
-for d in niri quickshell hypr rofi xkb; do
+for d in niri quickshell hypr rofi xkb swappy; do
   [ -e ~/.config/$d ] && mv ~/.config/$d ~/config-backup/
 done
 ls ~/config-backup
@@ -121,13 +121,13 @@ The last command lists what was moved. It's fine if it's empty.
 Instead of copying files, we create links: `~/.config/niri` will point to `~/z13-niri-dots/.config/niri`, and so on. That way, a `git pull` in the repository updates everything at once.
 
 ```bash
-for d in niri quickshell hypr rofi xkb; do
+for d in niri quickshell hypr rofi xkb swappy; do
   ln -s ~/z13-niri-dots/.config/$d ~/.config/$d
 done
 ls -l ~/.config | grep z13-niri-dots
 ```
 
-You should see five lines ending in `-> /home/<you>/z13-niri-dots/.config/...`.
+You should see six lines ending in `-> /home/<you>/z13-niri-dots/.config/...`.
 
 > [!NOTE]
 > `hypr` is linked even though this setup runs niri: the volume, brightness, media, screenshot and wallpaper scripts, and the wallpapers, still live in `.config/hypr/`. It holds no Hyprland config.
@@ -270,7 +270,7 @@ At the login screen, pick your previous session. Your old config is in `~/config
 
 ```bash
 # Remove the links and put your old config back
-for d in niri quickshell hypr rofi xkb; do
+for d in niri quickshell hypr rofi xkb swappy; do
   [ -L ~/.config/$d ] && rm ~/.config/$d
 done
 mv ~/config-backup/* ~/.config/ 2>/dev/null

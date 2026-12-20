@@ -14,4 +14,6 @@ var PANEL_H = 600
 var EVENTS_CMD = "khal list now 1h --json title --json start-time 2>/dev/null || echo '[]'"
 
 // Screenshot
-var SNAP_CMD = "command -v grimblast >/dev/null && grimblast --notify copysave area || true"
+// The hub closes first: the short sleep keeps it out of the shot
+var SNAP_CMD = "sleep 0.5; ~/.config/hypr/screenshots/captureScreen.sh"
+var SNAP_AREA_CMD = "sleep 0.5; ~/.config/hypr/screenshots/captureArea.sh"
