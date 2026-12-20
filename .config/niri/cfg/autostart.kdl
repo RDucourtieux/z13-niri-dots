@@ -4,4 +4,4 @@
     spawn-at-startup "~/.config/niri/scripts/autorotate.sh" // Screen auto-rotation (iio-sensor-proxy)
     spawn-at-startup "~/.config/niri/scripts/osk.sh" "--start" // kyo-osk on-screen keyboard: shows on text fields in tablet mode (Mod+Alt+K)
     spawn-sh-at-startup "sleep 1 && niri msg action switch-layout 1" // Make "kyo" the active layout ("kyo(us)" is first only for Unity games, see input.kdl)
-    spawn-sh-at-startup "while true; do python3 -I ~/.local/bin/net-client-list-shim.py; sleep 2; done" // _NET_CLIENT_LIST for X11 apps: Dofus 3 crashes at startup without it under xwayland-satellite
+    spawn-sh-at-startup "while true; do python3 -I ~/.config/niri/scripts/net-client-list-shim.py; sleep 2; done" // _NET_CLIENT_LIST for X11 apps: Dofus 3 crashes at startup without it under xwayland-satellite
