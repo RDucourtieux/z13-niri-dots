@@ -4,7 +4,9 @@
 //!   dismissed it for this field.
 //! - `Deactivate` hides it, unless it was shown by hand; it also ends a dismissal.
 //! - `Hide` (swipe down, ▾, IPC) hides it until the next field or a manual show.
-//! - `Show` / `Toggle` work in any mode. `Tablet(false)` (keyboard attached) hides it.
+//! - `Show` / `Toggle` work in any mode. `Tablet(false)` (keyboard attached) hides it;
+//!   `Tablet(true)` (keyboard detached) shows it if a text field has the focus, since
+//!   that field will send no new activation.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Event {
@@ -22,11 +24,13 @@ pub struct Visibility {
     visible: bool,
     dismissed: bool,
     manual: bool,
+    /// A text field has the focus (between Activate and Deactivate).
+    active: bool,
 }
 
 impl Visibility {
     pub fn new(tablet: bool) -> Self {
-        Self { tablet, visible: false, dismissed: false, manual: false }
+        Self { tablet, visible: false, dismissed: false, manual: false, active: false }
     }
 
     pub fn visible(&self) -> bool {
@@ -36,11 +40,13 @@ impl Visibility {
     pub fn handle(&mut self, e: Event) -> bool {
         match e {
             Event::Activate => {
+                self.active = true;
                 if self.tablet && !self.dismissed {
                     self.visible = true;
                 }
             }
             Event::Deactivate => {
+                self.active = false;
                 self.dismissed = false;
                 if !self.manual {
                     self.visible = false;
@@ -60,7 +66,9 @@ impl Visibility {
                 if !on {
                     self.visible = false;
                     self.manual = false;
-                    self.dismissed = true;
+                } else if self.active && !self.visible {
+                    self.visible = true;
+                    self.dismissed = false;
                 }
             }
         }
@@ -139,8 +147,27 @@ mod tests {
         v.handle(Event::Activate);
         assert!(!v.handle(Event::Tablet(false)));
         assert!(!v.handle(Event::Activate));
-        assert!(!v.handle(Event::Tablet(true)));
         v.handle(Event::Deactivate);
-        assert!(v.handle(Event::Activate));
+        assert!(!v.handle(Event::Activate)); // laptop mode: never on its own
+    }
+
+    #[test]
+    fn entering_tablet_mode_in_a_field_shows() {
+        // typing on the hardware keyboard, then detaching it: the field keeps the
+        // focus, so no new activation will come
+        let mut v = Visibility::new(false);
+        v.handle(Event::Activate);
+        assert!(v.handle(Event::Tablet(true)));
+        // and back and forth
+        assert!(!v.handle(Event::Tablet(false)));
+        assert!(v.handle(Event::Tablet(true)));
+    }
+
+    #[test]
+    fn entering_tablet_mode_without_a_field_stays_hidden() {
+        let mut v = Visibility::new(false);
+        v.handle(Event::Activate);
+        v.handle(Event::Deactivate);
+        assert!(!v.handle(Event::Tablet(true)));
     }
 }
