@@ -16,7 +16,9 @@ through Engine.frame():
   * 3 fingers down and lifted within TAP3 without moving START_MM -> out.tap3(fx, fy)
                    at their centre (touchd opens the window menu there).
   * 1-finger swipe from a screen edge -> action "bottom" / "right" / "top" / "left",
-                   with where the finger lifted (still forwarded to the app, like lisgd did).
+                   with where the finger lifted (still forwarded to the app, like lisgd did,
+                   except from the left edge: held back while it heads right, so an app's
+                   drag area there (Zen's sidebar) never moves the window under "back").
 Positions handed to out.touchpad() are in mm, in screen (rotated) orientation.
 """
 
@@ -45,7 +47,7 @@ PAD_MM_PER_VIEW_WIDTH = 1707 / 15
 def follow_scale(view_width_mm):
     return PAD_MM_PER_VIEW_WIDTH / view_width_mm
 
-IDLE, HOLDING, PASS, GESTURE, DRAIN = range(5)
+IDLE, HOLDING, PASS, GESTURE, DRAIN, EDGE = range(6)
 
 
 def pid_is(pid, name):
@@ -197,6 +199,27 @@ class Engine:
                     self.until = min(self.until, self.t0 + HOLD)
                     self.tick(t)
                 elif self._moved(self.last1):      # a drag or a scroll, not a long press
+                    if self._heading_right_from_left_edge():
+                        self.state, self.until = EDGE, None
+                    else:
+                        self._flush()
+                        self.state = PASS
+        elif self.state == EDGE:
+            if n >= 3:
+                self.buf = []
+                self._start_gesture(t)
+            else:
+                self.buf.append(events)
+                if n == 0:
+                    if self._edge(self.sess_start, self.last1) == "left":
+                        self.buf = []              # the app never saw this touch
+                        self.out.action("left", *self._frac(self.last1))
+                        self.state = IDLE
+                        self.sess_max, self.sess_start, self.last1 = 0, None, None
+                    else:                          # too short after all: the app gets it now
+                        self._flush()
+                        self._session_end()
+                elif n >= 2 or not self._heading_right_from_left_edge():
                     self._flush()
                     self.state = PASS
         elif self.state == PASS:
@@ -264,6 +287,13 @@ class Engine:
             if edge:
                 self.out.action(edge, *self._frac(self.last1))
         self.sess_max, self.sess_start, self.last1 = 0, None, None
+
+    def _heading_right_from_left_edge(self):
+        """One finger that landed in the left edge zone and has moved mostly rightwards."""
+        (x0, y0), _ = self._view_point(self.sess_start)
+        (x1, y1), _ = self._view_point(self.last1)
+        dx, dy = x1 - x0, y1 - y0
+        return x0 <= EDGE_MM and dx > 0 and abs(dy) < dx
 
     def _edge(self, start, end):
         (x0, y0), (vw, vh) = self._view_point(start)

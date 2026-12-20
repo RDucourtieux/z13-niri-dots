@@ -440,6 +440,42 @@ class EdgeSwipes(unittest.TestCase):
         self.assertEqual(out.actions, ["left"])
         self.assertEqual(out.ends, [(round(40 * RES[0] / SIZE[0], 3), round(91 * RES[1] / SIZE[1], 3))])  # mm / panel mm
 
+    def test_left_edge_swipe_never_reaches_the_app(self):
+        # forwarded, it dragged Zen's sidebar (a window drag area) and moved the window
+        e, out = engine()
+        e.frame(0.00, frame(down(0, 7, 1, 90), touch=1))
+        e.frame(0.05, frame(move(0, 10, 90)))
+        e.frame(0.10, frame(move(0, 40, 91)))
+        e.frame(0.15, frame(up(0), touch=0))
+        self.assertEqual(out.actions, ["left"])
+        self.assertEqual(out.ts, [])
+        self.assertEqual(out.taps, 0)
+
+    def test_left_edge_tap_still_reaches_the_app(self):
+        e, out = engine()
+        e.frame(0.00, frame(down(0, 7, 1, 90), touch=1))
+        e.frame(0.08, frame(up(0), touch=0))
+        self.assertEqual(tracking_ids(out.ts), [7, -1])
+        self.assertEqual(out.actions, [])
+
+    def test_vertical_scroll_at_the_left_edge_reaches_the_app(self):
+        e, out = engine()
+        e.frame(0.00, frame(down(0, 7, 2, 90), touch=1))
+        e.frame(0.05, frame(move(0, 3, 110)))
+        self.assertEqual(tracking_ids(out.ts), [7])        # forwarded while the finger is down
+        e.frame(0.10, frame(move(0, 3, 140)))
+        e.frame(0.15, frame(up(0), touch=0))
+        self.assertEqual(tracking_ids(out.ts), [7, -1])
+        self.assertEqual(out.actions, [])
+
+    def test_left_edge_drag_too_short_reaches_the_app_at_the_lift(self):
+        e, out = engine()
+        e.frame(0.00, frame(down(0, 7, 1, 90), touch=1))
+        e.frame(0.05, frame(move(0, 10, 90)))
+        e.frame(0.10, frame(up(0), touch=0))
+        self.assertEqual(tracking_ids(out.ts), [7, -1])
+        self.assertEqual(out.actions, [])
+
     def test_no_edge_action_from_keyboard(self):
         e, out = engine()
         out.keyboard_from = 0.66
