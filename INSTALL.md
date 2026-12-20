@@ -49,7 +49,7 @@ sudo pacman -S --needed git base-devel niri xwayland-satellite xdg-desktop-porta
   alacritty nautilus micro capitaine-cursors asusctl power-profiles-daemon iio-sensor-proxy keyd
 git clone https://github.com/RDucourtieux/z13-niri-dots.git ~/z13-niri-dots
 cd ~/z13-niri-dots
-./z13/install-deps.sh && ./z13/fonts.sh && paru -S --needed wvkbd   # needs paru, see step 1
+./z13/install-deps.sh && ./z13/fonts.sh && sudo pacman -S --needed rust && ./z13/install-osk.sh   # needs paru, see step 1
 mkdir -p ~/config-backup
 for d in niri quickshell hypr rofi xkb; do [ -e ~/.config/$d ] && mv ~/.config/$d ~/config-backup/; done
 for d in niri quickshell hypr rofi xkb; do ln -s ~/z13-niri-dots/.config/$d ~/.config/$d; done
@@ -99,7 +99,7 @@ Now install the shell's dependencies and fonts:
 ```bash
 ./z13/install-deps.sh     # Quickshell, wallpaper daemon, launcher, clipboard, screenshots, fonts…
 ./z13/fonts.sh            # Google fonts used by the shell, into ~/.local/share/fonts/surface
-paru -S --needed wvkbd    # on-screen keyboard for tablet mode
+sudo pacman -S --needed rust && ./z13/install-osk.sh   # kyo-osk, the on-screen keyboard for tablet mode
 ```
 
 ### 3. Back up your current config

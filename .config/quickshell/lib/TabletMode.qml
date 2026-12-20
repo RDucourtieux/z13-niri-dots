@@ -4,8 +4,8 @@ import Quickshell
 import Quickshell.Io
 
 // Tablet mode on the Z13 = detachable keyboard unplugged (utils/tablet-watch.sh).
-// Also tracks the on-screen keyboard (wvkbd via ~/.config/niri/scripts/osk.sh,
-// which writes on/off to $XDG_RUNTIME_DIR/osk-visible).
+// Also tracks the on-screen keyboard (kyo-osk, driven by ~/.config/niri/scripts/osk.sh;
+// it writes on/off to $XDG_RUNTIME_DIR/osk-visible).
 Singleton {
     id: root
 
@@ -18,8 +18,9 @@ Singleton {
     readonly property string osk: Quickshell.env("HOME") + "/.config/niri/scripts/osk.sh"
     function toggleOsk() { Quickshell.execDetached([root.osk]) }
 
-    // Keyboard plugged back in: the on-screen keyboard is no longer needed
-    onTabletChanged: if (!tablet) Quickshell.execDetached([root.osk, "--hide"])
+    // kyo-osk shows itself on text fields only in tablet mode, and hides when the
+    // keyboard is plugged back in
+    onTabletChanged: Quickshell.execDetached([root.osk, "--tablet", tablet ? "on" : "off"])
 
     property Process watch: Process {
         command: ["bash", Qt.resolvedUrl("../utils/tablet-watch.sh").toString().replace(/^file:\/\//, "")]

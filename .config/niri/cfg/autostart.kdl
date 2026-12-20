@@ -2,4 +2,4 @@
 // https://github.com/YaLTeR/niri/wiki/Configuration:-Miscellaneous#spawn-sh-at-startup
 
     spawn-at-startup "~/.config/niri/scripts/autorotate.sh" // Screen auto-rotation (iio-sensor-proxy)
-    spawn-at-startup "~/.config/niri/scripts/osk.sh" "--start" // wvkbd on-screen keyboard, hidden (Mod+Alt+K)
+    spawn-at-startup "~/.config/niri/scripts/osk.sh" "--start" // kyo-osk on-screen keyboard: shows on text fields in tablet mode (Mod+Alt+K)

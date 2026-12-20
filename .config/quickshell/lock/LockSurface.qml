@@ -52,7 +52,7 @@ Rectangle {
     property bool kbdOpen: false
 
     // Tablet mode (keyboard detached): open the on-screen keyboard.
-    // Other surfaces, wvkbd included, are hidden while the session is locked.
+    // Other surfaces, the on-screen keyboard included, are hidden while the session is locked.
     property bool tablet: false
     Process {
         command: ["bash", Qt.resolvedUrl("../utils/tablet-watch.sh").toString().replace(/^file:\/\//, "")]

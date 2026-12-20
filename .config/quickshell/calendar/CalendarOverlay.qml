@@ -264,7 +264,7 @@ PanelWindow {
             width: Math.min(900, win.width * 0.92)
             height: Math.min(600, win.height * 0.92)
             x: (win.width - width) / 2
-            // niri already lays this window out above wvkbd's exclusive zone
+            // niri already lays this window out above the on-screen keyboard's exclusive zone
             y: Math.max(8, (win.height - height) / 2)
             radius: 9
             color: win.surfaceCol

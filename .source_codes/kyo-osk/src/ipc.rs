@@ -21,12 +21,11 @@ pub fn parse(line: &str) -> Option<Event> {
 }
 
 /// `osk-visible` = on/off ("on screen right now"), `kyo-osk-height` = the
-/// visible height in logical px, 0 when hidden. Written by rename so a reader
-/// never sees half a file.
+/// visible height in logical px, 0 when hidden. Written in place, not by
+/// rename: the shell watches the file itself and would lose a replaced one.
 pub fn write_state(dir: &Path, visible: bool, height: u32) {
     let put = |name: &str, text: &str| {
-        let tmp = dir.join(format!(".{name}.tmp"));
-        if let Err(e) = std::fs::write(&tmp, text).and_then(|_| std::fs::rename(&tmp, dir.join(name))) {
+        if let Err(e) = std::fs::write(dir.join(name), text) {
             log::warn!("{name}: {e}");
         }
     };

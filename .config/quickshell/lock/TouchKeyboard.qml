@@ -1,5 +1,5 @@
 // On-screen keyboard for the lock screen. The session lock hides every other
-// surface (wvkbd included), so in tablet mode the password is typed here.
+// surface (kyo-osk included), so in tablet mode the password is typed here.
 // US layout, like the "kyo" xkb layout: letters, two symbol pages (one with accents).
 
 import QtQuick

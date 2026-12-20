@@ -88,7 +88,8 @@ In short: install the packages, clone this repository, link five folders into `~
 | awww · matugen | wallpaper, and colours picked from it |
 | swayidle | dims, locks and suspends when idle |
 | cliphist | clipboard history |
-| wvkbd · iio-sensor-proxy | on-screen keyboard and auto-rotation in tablet mode |
+| kyo-osk (`.source_codes/kyo-osk/`) | on-screen keyboard for tablet mode |
+| iio-sensor-proxy | auto-rotation in tablet mode |
 | asusd (asusctl) · keyd | keyboard backlight colour, Copilot and ROG keys |
 | z13-fnkeys (`z13/fnkeys/`) | Fn+F12 airplane mode, Fn+Esc Fn lock, Fn+F10 touchpad: keys the kernel drops |
 | vdirsyncer · khal | Google Calendar sync (optional) |
