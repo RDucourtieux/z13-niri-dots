@@ -54,12 +54,15 @@ pub enum Input {
     Deactivate,
     /// Output size or scale changed, or the surface got its first configure: redraw.
     Redraw,
+    /// A line from the control socket.
+    Command(kyo_osk::visibility::Event),
 }
 
 struct Shown {
     layer: LayerSurface,
     viewport: Option<WpViewport>,
-    fractional: Option<WpFractionalScaleV1>,
+    /// Kept alive: the compositor sends the preferred scale through it.
+    _fractional: Option<WpFractionalScaleV1>,
     width: u32,
     configured: bool,
 }
@@ -86,6 +89,8 @@ pub struct App {
     surrounding: Option<(String, u32)>,
     pending_surrounding: Option<(String, u32)>,
     vk: Option<ZwpVirtualKeyboardV1>,
+    /// Modifiers the virtual keyboard holds down right now.
+    vk_mods: u32,
     keymap: Keymap,
     clock: Instant,
 
@@ -97,6 +102,8 @@ pub struct App {
     /// Keys-area height and the transparent headroom above it (loupe, accents).
     pub kbd_height: f32,
     pub headroom: f32,
+    /// How far the surface sits below its resting place (slide animation), logical px.
+    offset: i32,
 
     pub queue: VecDeque<Input>,
 }
@@ -128,6 +135,7 @@ impl App {
             surrounding: None,
             pending_surrounding: None,
             vk: None,
+            vk_mods: 0,
             keymap,
             clock: Instant::now(),
             output: None,
@@ -136,6 +144,7 @@ impl App {
             shown: None,
             kbd_height: 0.0,
             headroom: 0.0,
+            offset: 0,
             queue: VecDeque::new(),
         })
     }
@@ -161,7 +170,25 @@ impl App {
         self.scale as f32
     }
 
-    fn recompute_size(&mut self) {
+    /// Whole surface height: keys plus headroom.
+    pub fn total_height(&self) -> f32 {
+        self.kbd_height + self.headroom
+    }
+
+    pub fn configured(&self) -> bool {
+        self.shown.as_ref().is_some_and(|s| s.configured)
+    }
+
+    /// Slides the surface `px` below its resting place (negative bottom margin).
+    pub fn set_offset(&mut self, px: i32) {
+        self.offset = px;
+        if let Some(s) = &self.shown {
+            s.layer.set_margin(0, 0, -px, 0);
+            s.layer.wl_surface().commit();
+        }
+    }
+
+    pub fn recompute_size(&mut self) {
         let (w, h) = self.screen;
         if w > 0.0 {
             self.kbd_height = kyo_osk::layout::keyboard_height(w, h);
@@ -170,6 +197,7 @@ impl App {
     }
 
     /// Shows or hides the keyboard: the layer surface only exists while shown.
+    /// A new surface starts at the current `offset` (see `set_offset`).
     pub fn set_visible(&mut self, qh: &QueueHandle<Self>, on: bool) {
         if on == self.shown.is_some() {
             return;
@@ -185,10 +213,11 @@ impl App {
         layer.set_size(0, (self.kbd_height + self.headroom) as u32);
         layer.set_exclusive_zone(self.kbd_height as i32);
         layer.set_keyboard_interactivity(KeyboardInteractivity::None);
+        layer.set_margin(0, 0, -self.offset, 0);
         let viewport = self.viewporter.as_ref().map(|v| v.get_viewport(layer.wl_surface(), qh, NoEvents));
         let fractional = self.fractional_manager.as_ref().map(|m| m.get_fractional_scale(layer.wl_surface(), qh, ScaleData));
         layer.commit();
-        self.shown = Some(Shown { layer, viewport, fractional, width: 0, configured: false });
+        self.shown = Some(Shown { layer, viewport, _fractional: fractional, width: 0, configured: false });
     }
 
     /// Re-applies the size after the screen rotated or the scale changed.
@@ -204,7 +233,6 @@ impl App {
     /// Draws `rgba` (premultiplied RGBA, physical px, whole surface incl. headroom).
     pub fn present(&mut self, rgba: &[u8], pw: u32, ph: u32) {
         let Some(s) = &self.shown else { return };
-        log::debug!("present {pw}x{ph} configured={} width={} scale={}", s.configured, s.width, self.scale);
         if !s.configured {
             return;
         }
@@ -232,13 +260,6 @@ impl App {
         let _ = buffer.attach_to(surface);
         surface.damage_buffer(0, 0, pw as i32, ph as i32);
         surface.commit();
-    }
-
-    /// Physical size of the whole surface at the current scale.
-    pub fn buffer_size(&self) -> (u32, u32) {
-        let w = self.width();
-        let h = self.kbd_height + self.headroom;
-        ((w as f64 * self.scale).round() as u32, (h as f64 * self.scale).round() as u32)
     }
 
     fn now(&self) -> u32 {
@@ -292,6 +313,12 @@ impl Sink for App {
 
     fn key(&mut self, code: u32) {
         let t = self.now();
+        // The compositor hands our keymap only to the window focused when it
+        // arrives: send it again so the window focused now reads our codes.
+        // Not while Ctrl is held, which a new keymap would reset.
+        if self.vk_mods == 0 {
+            self.upload_keymap();
+        }
         if let Some(vk) = &self.vk {
             vk.key(t, code, 1);
             vk.key(t, code, 0);
@@ -299,6 +326,10 @@ impl Sink for App {
     }
 
     fn modifiers(&mut self, depressed: u32) {
+        if depressed != 0 && self.vk_mods == 0 {
+            self.upload_keymap();
+        }
+        self.vk_mods = depressed;
         if let Some(vk) = &self.vk {
             vk.modifiers(depressed, 0, 0, 0);
         }

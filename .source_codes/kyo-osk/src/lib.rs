@@ -7,3 +7,4 @@ pub mod keymap;
 pub mod route;
 pub mod theme;
 pub mod render;
+pub mod ipc;
