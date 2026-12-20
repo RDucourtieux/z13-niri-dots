@@ -4,6 +4,7 @@
 //! - `split = true|false`: two halves in landscape (default false)
 //! - `number_row = true|false`: digits above the letters (default false)
 //! - `size = small|normal|large`: keyboard height (default normal)
+//! - `sound = true|false`: a click on every key press (default true)
 
 use std::path::{Path, PathBuf};
 
@@ -13,11 +14,13 @@ pub struct Settings {
     pub number_row: bool,
     /// Keyboard height factor.
     pub size: f32,
+    /// Click on key presses.
+    pub sound: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { split: false, number_row: false, size: 1.0 }
+        Settings { split: false, number_row: false, size: 1.0, sound: true }
     }
 }
 
@@ -43,6 +46,7 @@ impl Settings {
             match (k, flag, v) {
                 ("split", Some(b), _) => s.split = b,
                 ("number_row", Some(b), _) => s.number_row = b,
+                ("sound", Some(b), _) => s.sound = b,
                 ("size", _, "small") => s.size = 0.85,
                 ("size", _, "normal") => s.size = 1.0,
                 ("size", _, "large") => s.size = 1.15,
@@ -60,19 +64,19 @@ mod tests {
     #[test]
     fn missing_file_gives_defaults() {
         let s = Settings::load(Path::new("/nonexistent/kyo-osk/settings"));
-        assert_eq!(s, Settings { split: false, number_row: false, size: 1.0 });
+        assert_eq!(s, Settings { split: false, number_row: false, size: 1.0, sound: true });
     }
 
     #[test]
     fn values_are_read() {
-        let s = Settings::parse("split = true\nnumber_row=true\nsize = large\n");
-        assert_eq!(s, Settings { split: true, number_row: true, size: 1.15 });
+        let s = Settings::parse("split = true\nnumber_row=true\nsize = large\nsound = false\n");
+        assert_eq!(s, Settings { split: true, number_row: true, size: 1.15, sound: false });
         assert_eq!(Settings::parse("size = small").size, 0.85);
     }
 
     #[test]
     fn bad_lines_are_ignored() {
         let s = Settings::parse("# comment\nsplit = maybe\nsize = huge\nnonsense\nnumber_row = true");
-        assert_eq!(s, Settings { split: false, number_row: true, size: 1.0 });
+        assert_eq!(s, Settings { split: false, number_row: true, size: 1.0, sound: true });
     }
 }

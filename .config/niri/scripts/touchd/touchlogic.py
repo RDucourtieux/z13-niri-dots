@@ -13,6 +13,8 @@ through Engine.frame():
   * 3-4 fingers  -> never reach apps; once they have moved START_MM they drive a
                    virtual touchpad, so niri runs its own touchpad gestures (the view
                    follows the fingers). A lift or extra finger ends the gesture.
+  * 3 fingers down and lifted within TAP3 without moving START_MM -> out.tap3(fx, fy)
+                   at their centre (touchd opens the window menu there).
   * 1-finger swipe from a screen edge -> action "bottom" / "right" / "top" / "left"
                    (still forwarded to the app, like lisgd did).
 Positions handed to out.touchpad() are in mm, in screen (rotated) orientation.
@@ -29,6 +31,7 @@ HOLD = 0.05           # s a new touch is held back, waiting for more fingers
 LONG = 0.5            # s a still finger must stay down to right click
 TAP_MM = 3.0          # travel that makes a held finger a drag / scroll instead
 START_MM = 6.0        # travel before a 3/4-finger gesture starts (also: no tap -> no middle click)
+TAP3 = 0.35           # s from 3 fingers down to the last lift, for a 3-finger tap
 EDGE_MM = 8.0         # width of the edge zones
 EDGE_SWIPE_MM = 15.0  # minimum travel of an edge swipe
 PAD_MM = (200.0, 140.0)  # virtual touchpad size; fingers start around its centre
@@ -93,7 +96,8 @@ class Engine:
     def __init__(self, out, size, res, transform=lambda: "Normal"):
         """out: touchscreen(events), touchpad(fingers mm | []), action(edge),
         on_keyboard(fx, fy) -> bool, right_click(fx, fy) (fx, fy: 0..1 of the rotated screen),
-        tap() (a one-finger tap outside the keyboard just reached the apps)
+        tap() (a one-finger tap outside the keyboard just reached the apps),
+        tap3(fx, fy) (a 3-finger tap, at the fingers' centre)
         size: raw (max_x, max_y); res: raw units per mm (x, y); transform(): niri transform."""
         self.out, self.res, self.transform = out, res, transform
         self.panel = (size[0] / res[0], size[1] / res[1])  # mm
@@ -106,6 +110,7 @@ class Engine:
         self.sess_max, self.sess_start, self.last1 = 0, None, None
         self.kbd = False   # this session started on the on-screen keyboard
         self.g = None
+        self.tap3 = None   # (fx, fy, start time) of a 3-finger tap waiting for the last lift
 
     # ---------- geometry ----------
     def _mm(self, p):
@@ -165,7 +170,7 @@ class Engine:
             if n == 0:
                 self._forward(events, before_slot)
             elif n >= 3:
-                self._start_gesture()
+                self._start_gesture(t)
             elif n == 1 and self.out.on_keyboard(*self._frac(self.last1)):
                 self.sess_max, self.sess_start, self.kbd = 1, self.last1[:], True
                 self._forward(events, before_slot)
@@ -179,7 +184,7 @@ class Engine:
         elif self.state == HOLDING:
             if n >= 3:
                 self.buf = []
-                self._start_gesture()
+                self._start_gesture(t)
             else:
                 self.buf.append(events)
                 if n == 0:
@@ -196,15 +201,19 @@ class Engine:
         elif self.state == PASS:
             if n >= 3 and not self.kbd:        # typing fast on the keyboard is not a gesture
                 self._release(before)
-                self._start_gesture()
+                self._start_gesture(t)
             else:
                 self._forward(events, before_slot)
                 if n == 0:
                     self._session_end()
         elif self.state == GESTURE:
-            self._gesture(n)
-        elif self.state == DRAIN and n == 0:
-            self.state = IDLE
+            self._gesture(t, n)
+        elif self.state == DRAIN:
+            if set(self.ids) - before:       # a finger landed again: not a tap
+                self.tap3 = None
+            if n == 0:
+                self.state = IDLE
+                self._tap3_end(t)
 
     # ---------- internals ----------
     def _apply(self, events):
@@ -269,11 +278,25 @@ class Engine:
             return "left"
         return None
 
-    def _start_gesture(self):
+    def _start_gesture(self, t):
         self.state = GESTURE
         self.sess_max, self.sess_start, self.last1 = 0, None, None
+        self.tap3 = None
         slots = sorted(self.ids)
-        self.g = {"slots": slots, "c0": self._centroid(slots), "started": False}
+        self.g = {"slots": slots, "c0": self._centroid(slots), "started": False, "t": t}
+
+    def _tap3_start(self):
+        """The fingers of a gesture that never moved start lifting: a 3-finger tap if
+        they were 3 and all are up within TAP3."""
+        g = self.g
+        if len(g["slots"]) == 3:
+            fx, fy = self._frac(self._centroid(g["slots"]))
+            self.tap3 = (fx, fy, g["t"])
+
+    def _tap3_end(self, t):
+        tap, self.tap3 = self.tap3, None
+        if tap and t - tap[2] <= TAP3:
+            self.out.tap3(tap[0], tap[1])
 
     def _fingers(self, slots, moved=True):
         """Touchpad finger positions (mm, screen orientation) around the pad centre:
@@ -289,11 +312,14 @@ class Engine:
             res.append((cx + sx, cy + sy))
         return res
 
-    def _gesture(self, n):
+    def _gesture(self, t, n):
         g = self.g
         if n == 0:
             if g["started"]:
                 self.out.touchpad([])
+            else:
+                self._tap3_start()
+                self._tap3_end(t)
             self.state = IDLE
             return
         if not g["started"]:
@@ -302,6 +328,7 @@ class Engine:
                 g["c0"] = self._centroid(g["slots"])
                 return
             if n < len(g["slots"]):          # a finger left before anything happened
+                self._tap3_start()
                 self.state = DRAIN
                 return
             c = self._centroid(g["slots"])

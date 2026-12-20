@@ -6,6 +6,8 @@ Grabs the real touchscreen so that apps only see what touchlogic.Engine forwards
   * a virtual touchpad gets 3-4 finger swipes, which niri handles as its own
     touchpad gestures (columns, workspaces, overview — the view follows the fingers);
   * 1-finger swipes from a screen edge run ACTIONS;
+  * a 3-finger tap opens the shell's window menu there (bars/WindowMenu.qml), for
+    the focused window;
   * a 1-finger press and hold becomes a right click, sent by a virtual absolute
     pointer;
   * touches on the on-screen keyboard (kyo-osk) go through at once, with no hold,
@@ -199,8 +201,15 @@ class Out:
     def action(self, edge):
         cmd = ACTIONS.get(edge)
         if cmd:
-            subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                             stderr=subprocess.DEVNULL, start_new_session=True)
+            spawn(cmd)
+
+    def tap3(self, fx, fy):
+        spawn(["qs", "ipc", "call", "shell", "windowMenu", OUTPUT, f"{fx:.4f}", f"{fy:.4f}"])
+
+
+def spawn(cmd):
+    subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, start_new_session=True)
 
 
 def main():

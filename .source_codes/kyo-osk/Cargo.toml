@@ -27,6 +27,7 @@ calloop-wayland-source = "0.4"
 tiny-skia = "0.12"
 skrifa = "0.42"
 rustix = { version = "1", features = ["fs", "shm", "time"] }
+cpal = "0.18.2"
 
 [profile.release]
 lto = true

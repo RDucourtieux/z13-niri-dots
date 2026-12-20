@@ -2,6 +2,7 @@
 # Touch gestures for the "niri (surface)" session: starts touchd (scripts/touchd/)
 # and restarts it if it stops. If touchd dies, the touchscreen works directly.
 #   3 fingers ← → ↑ ↓ / 4 fingers ↑ ↓: niri touchpad gestures (the view follows the fingers)
+#   3-finger tap: window menu (width, workspace, fullscreen, float, close) for the focused window
 #   swipe from an edge: bottom ↑ on-screen keyboard · right ← hub · top ↓ Z13 panel · left → launcher
 # Requires: z13/install-gestures.sh (python-evdev + access to the touchscreen).
 DIR="$(dirname "$(readlink -f "$0")")"

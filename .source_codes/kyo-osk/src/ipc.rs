@@ -91,6 +91,11 @@ mod tests {
         assert!(!taps_reported(&d), "a pid that is not touchd");
         let mut child = std::process::Command::new("sleep").arg0("touchd.py").arg("5").spawn().unwrap();
         std::fs::write(d.join(TOUCHD_PID_FILE), child.id().to_string()).unwrap();
+        // right after the fork the child still has our command line, until it execs
+        let start = std::time::Instant::now();
+        while !taps_reported(&d) && start.elapsed() < std::time::Duration::from_secs(2) {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
         assert!(taps_reported(&d));
         child.kill().unwrap();
         child.wait().unwrap();

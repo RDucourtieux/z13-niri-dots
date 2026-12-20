@@ -2,6 +2,7 @@
 //!
 //!   kyo-osk [--tablet on|off]    runs the keyboard
 //!   kyo-osk msg <command…>       sends show | hide | toggle | tablet on | tablet off
+mod audio;
 mod wl;
 
 use anyhow::{anyhow, Context};
@@ -116,6 +117,7 @@ struct Kbd {
     settings: Settings,
     settings_path: PathBuf,
     settings_mtime: Option<SystemTime>,
+    clicker: audio::Clicker,
     runtime: PathBuf,
 
     page: PageId,
@@ -149,6 +151,7 @@ impl Kbd {
             settings: Settings::load(&settings_path),
             settings_mtime: mtime(&settings_path),
             settings_path,
+            clicker: audio::Clicker::new(),
             runtime: ipc::runtime_dir(),
             page: PageId::Abc,
             shift: false,
@@ -187,6 +190,7 @@ impl Kbd {
     fn feedback(&mut self, f: Feedback) {
         match f {
             Feedback::Pressed(k) => {
+                self.clicker.click();
                 self.pressed.push(k);
                 let letter = self.layout.keys.get(k).is_some_and(|k| matches!(k.def.main, KeyAction::Char(_)));
                 self.overlay = letter.then_some(Feedback::Pressed(k));
@@ -293,6 +297,9 @@ impl Kbd {
         let done = self.slide.as_ref().map_or(1.0, |s| (s.start.elapsed().as_secs_f32() / SLIDE.as_secs_f32()).min(1.0));
         let start = Instant::now() - SLIDE.mul_f32(1.0 - done);
         self.slide = Some(Slide { start, showing });
+        if showing && self.settings.sound {
+            self.clicker.open();
+        }
         if showing && !app.visible() {
             app.recompute_size();
             app.set_offset(app.total_height() as i32, true);
@@ -314,6 +321,7 @@ impl Kbd {
             self.slide = None;
             if !showing {
                 app.set_visible(&self.qh, false);
+                self.clicker.close();
             }
         }
     }
@@ -330,6 +338,11 @@ impl Kbd {
             self.settings = Settings::load(&self.settings_path);
             log::info!("settings {:?}", self.settings);
             app.size = self.settings.size;
+            if !self.settings.sound {
+                self.clicker.close();
+            } else if self.vis.visible() {
+                self.clicker.open();
+            }
             // the keys move: fingers down lose theirs
             self.release_fingers();
             app.resize(); // a new height arrives as a configure, then Redraw

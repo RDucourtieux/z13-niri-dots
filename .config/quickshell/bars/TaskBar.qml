@@ -41,6 +41,9 @@ PanelWindow {
         signal launcherClicked()
         signal requestHubToggle()
         signal requestSurfaceToggle()
+        // Long press / right click on an app icon: shell.qml opens the window
+        // menu (bars/WindowMenu.qml) at x, y in this screen's logical px
+        signal requestWindowMenu(int windowId, real x, real y)
     
     // -----------------------------------------------
     // STATE MANAGEMENT
@@ -393,130 +396,6 @@ PanelWindow {
         if (c.includes ("teams")) return "󰊻"
 
         return ""
-    }
-
-    // Window menu: long press (touch) or right click on an app icon in the bar
-    PopupWindow {
-        id: winMenu
-        property var target: null
-        color: "transparent"
-        visible: false
-        grabFocus: true
-        anchor.window: taskbar
-        anchor.edges: Edges.Top
-        anchor.gravity: Edges.Top
-        implicitWidth: 180
-        implicitHeight: menuCol.implicitHeight + 12
-
-        function openFor(win, item, mx) {
-            target = win
-            const p = item.mapToItem(null, mx, 0)
-            anchor.rect.x = Math.max(8, Math.round(p.x - implicitWidth / 2))
-            anchor.rect.y = Math.round(p.y) - 6
-            anchor.rect.width = implicitWidth
-            anchor.rect.height = 1
-            visible = true
-        }
-
-        Rectangle {
-            anchors.fill: parent
-            radius: 12
-            color: String(theme.bgMain) // opaque: the bar's own bg is translucent
-            border.width: 1
-            border.color: Qt.rgba(pal.textPrimary.r, pal.textPrimary.g, pal.textPrimary.b, 0.12)
-
-            Column {
-                id: menuCol
-                anchors.centerIn: parent
-                width: parent.width - 12
-                spacing: 2
-                // Width presets (tablet: no Mod+R, no mouse to drag the edge)
-                Row {
-                    id: widthRow
-                    width: menuCol.width
-                    height: 40
-                    Repeater {
-                        model: [0.25, 0.5, 0.75, 1]
-                        Rectangle {
-                            required property real modelData
-                            width: widthRow.width / 4
-                            height: widthRow.height
-                            radius: 9
-                            color: wTap.pressed || wHover.hovered
-                                ? Qt.rgba(pal.textPrimary.r, pal.textPrimary.g, pal.textPrimary.b, 0.10) : "transparent"
-                            HoverHandler { id: wHover }
-                            Text {
-                                anchors.centerIn: parent
-                                text: Math.round(modelData * 100) + "%"
-                                font.family: theme.textFont
-                                font.weight: 600
-                                font.pixelSize: 12
-                                color: pal.textPrimary
-                            }
-                            MouseArea {
-                                id: wTap
-                                anchors.fill: parent
-                                onClicked: {
-                                    const w = winMenu.target
-                                    if (w) Lib.NiriService.windowWidth(modelData, w.id, w.is_floating === true)
-                                    winMenu.visible = false
-                                }
-                            }
-                        }
-                    }
-                }
-                Rectangle {
-                    width: menuCol.width - 16
-                    x: 8
-                    height: 1
-                    color: Qt.rgba(pal.textPrimary.r, pal.textPrimary.g, pal.textPrimary.b, 0.10)
-                }
-                Repeater {
-                    model: [
-                        { act: "fullscreen", icon: "󰊓", label: "Fullscreen" },
-                        { act: "floating",   icon: "󰖯", label: "Float / tile" },
-                        { act: "close",      icon: "󰅖", label: "Close" }
-                    ]
-                    Rectangle {
-                        required property var modelData
-                        width: menuCol.width
-                        height: 40 // finger-sized
-                        radius: 9
-                        color: rowTap.pressed || rowHover.hovered
-                            ? Qt.rgba(pal.textPrimary.r, pal.textPrimary.g, pal.textPrimary.b, 0.10) : "transparent"
-                        HoverHandler { id: rowHover }
-                        Row {
-                            anchors.verticalCenter: parent.verticalCenter
-                            x: 12
-                            spacing: 10
-                            Text {
-                                text: modelData.icon
-                                font.family: theme.iconFont
-                                font.pixelSize: 15
-                                color: modelData.act === "close" ? "#e67e80" : pal.textPrimary
-                                anchors.verticalCenter: parent.verticalCenter
-                            }
-                            Text {
-                                text: modelData.label
-                                font.family: theme.textFont
-                                font.weight: 600
-                                font.pixelSize: 13
-                                color: modelData.act === "close" ? "#e67e80" : pal.textPrimary
-                                anchors.verticalCenter: parent.verticalCenter
-                            }
-                        }
-                        MouseArea {
-                            id: rowTap
-                            anchors.fill: parent
-                            onClicked: {
-                                if (winMenu.target) Lib.NiriService.windowAction(modelData.act, winMenu.target.id)
-                                winMenu.visible = false
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
 
     // Doesn't move with the bar
@@ -1251,7 +1130,11 @@ PanelWindow {
                                         }
                                         function openMenu(mouse) {
                                             const w = windowAt(mouse.x)
-                                            if (w) winMenu.openFor(w, wsDelegate, mouse.x)
+                                            if (!w) return
+                                            // the bar window hangs margins.bottom below the screen's bottom edge
+                                            const p = wsDelegate.mapToItem(null, mouse.x, 0)
+                                            const top = (taskbar.screen?.height ?? 0) - taskbar.height - taskbar.margins.bottom
+                                            taskbar.requestWindowMenu(w.id, p.x, top + p.y - 6)
                                         }
                                         onPressAndHold: (mouse) => { wsContainer.pressedId = 0; openMenu(mouse) }
                                         onClicked: (mouse) => {

@@ -5,7 +5,7 @@ const path = require("node:path")
 
 const src = fs.readFileSync(path.join(__dirname, "../lib/NiriState.js"), "utf8")
     .replace(/^\.pragma library\s*$/m, "")
-const N = new Function(src + "; return { empty, reduce, focusedOutput, activeIdx, wsMap, toToplevel, focusedTitle, focusWorkspaceArgs, windowActionArgs, windowWidthArgs }")()
+const N = new Function(src + "; return { empty, reduce, focusedOutput, activeIdx, wsMap, toToplevel, focusedTitle, focusWorkspaceArgs, windowActionArgs, windowWidthArgs, workspaceTargets, moveToWorkspaceArgs }")()
 
 const ws = (id, idx, output, extra = {}) => ({
     id, idx, name: null, output, is_urgent: false, is_active: false, is_focused: false,
@@ -141,4 +141,26 @@ test("windowWidthArgs only takes the menu widths and a numeric id", () => {
     assert.strictEqual(N.windowWidthArgs(0.4, 12, false), null)
     assert.strictEqual(N.windowWidthArgs(0.5, "12; rm -rf ~", false), null)
     assert.strictEqual(N.windowWidthArgs(0.5, undefined, false), null)
+})
+
+test("workspaceTargets: window's output, by idx, name as ref, current marked", () => {
+    let s = N.empty()
+    s = N.reduce(s, { WorkspacesChanged: { workspaces: [
+        ws(11, 2, "eDP-1", { name: "2" }), ws(10, 1, "eDP-1", { name: "1" }),
+        ws(17, 3, "eDP-1"), ws(20, 1, "HDMI-A-1"),
+    ] } })
+    s = N.reduce(s, { WindowsChanged: { windows: [win(5, 11)] } })
+    assert.deepStrictEqual(N.workspaceTargets(s, 5), [
+        { idx: 1, ref: "1", current: false },
+        { idx: 2, ref: "2", current: true },
+        { idx: 3, ref: "3", current: false },
+    ])
+    assert.deepStrictEqual(N.workspaceTargets(s, 99), [])
+})
+
+test("moveToWorkspaceArgs moves one window without following it", () => {
+    assert.deepStrictEqual(N.moveToWorkspaceArgs(5, "2"),
+        ["niri", "msg", "action", "move-window-to-workspace", "--window-id", "5", "--focus", "false", "2"])
+    assert.strictEqual(N.moveToWorkspaceArgs("5; rm", "2"), null)
+    assert.strictEqual(N.moveToWorkspaceArgs(5, ""), null)
 })
