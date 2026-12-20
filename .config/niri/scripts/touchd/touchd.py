@@ -9,7 +9,8 @@ Grabs the real touchscreen so that apps only see what touchlogic.Engine forwards
   * a 3-finger tap opens the shell's window menu there (bars/WindowMenu.qml), for
     the focused window;
   * a 1-finger press and hold becomes a right click, sent by a virtual absolute
-    pointer; the left edge swipe clicks that pointer's "back" button (BTN_SIDE);
+    pointer; the left edge swipe clicks that pointer's "back" button (BTN_SIDE),
+    or sends Alt+Left when Zen has the focus (KEY_BACK_APPS);
   * touches on the on-screen keyboard (kyo-osk) go through at once, with no hold,
     no long press and no edge action, so keys light up and repeat as expected;
   * one-finger taps elsewhere are reported to kyo-osk (`tap` on its socket), which
@@ -44,6 +45,9 @@ ACTIONS = {
     "top": ["qs", "ipc", "call", "shell", "z13"],
     "left": "back",   # mouse "back" button (BTN_SIDE) where the finger lifted, see Out.action
 }
+# Apps that get Alt+Left (to the focused window) for "back" instead of the mouse back
+# button: Zen ignores that button over its vertical tab sidebar, where the swipe lifts
+KEY_BACK_APPS = {"zen"}
 PAD_RES = 12  # virtual touchpad units per mm
 RUNTIME = os.environ.get("XDG_RUNTIME_DIR", "/tmp")   # kyo-osk and taskbar state files
 POINTER_MAX = 65535
@@ -212,12 +216,31 @@ class Out:
     def action(self, edge, fx, fy):
         cmd = ACTIONS.get(edge)
         if cmd == "back":
-            self.pointer.back(*to_global(self.tr.outputs, fx, fy))
+            key = back_command(focused_app_id())
+            if key:
+                spawn(key)
+            else:
+                self.pointer.back(*to_global(self.tr.outputs, fx, fy))
         elif cmd:
             spawn(cmd)
 
     def tap3(self, fx, fy):
         spawn(["qs", "ipc", "call", "shell", "windowMenu", OUTPUT, f"{fx:.4f}", f"{fy:.4f}"])
+
+
+def back_command(app_id):
+    """Command for "back" when `app_id` has the focus, or None for the mouse back button."""
+    if app_id in KEY_BACK_APPS:
+        return ["wtype", "-M", "alt", "-k", "Left", "-m", "alt"]
+    return None
+
+
+def focused_app_id():
+    try:
+        out = subprocess.run(["niri", "msg", "--json", "focused-window"], capture_output=True, timeout=1).stdout
+        return (json.loads(out) or {}).get("app_id")
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
 
 
 def spawn(cmd):
