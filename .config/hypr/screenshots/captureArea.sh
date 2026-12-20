@@ -23,10 +23,15 @@ if command -v play >/dev/null 2>&1; then
   play "$HOME/.config/hypr/assets/sounds/camera-shutter.ogg" >/dev/null 2>&1 &
 fi
 
-# 5. Open Swappy, and force the final buffer to overwrite $file on exit
+# 5. Open Swappy. Closed with Esc, it overwrites $file with the final buffer.
+#    Its Copy and Save buttons close it too (early_exit in ~/.config/swappy/config,
+#    since it has no close button for touch), and then it does not write $file:
+#    Copy has put the edited image in the clipboard, Save wrote it to save_dir.
+before=$(stat -c %Y.%s "$file")
 swappy -f "$file" -o "$file"
 
-# 6. Copy again after Swappy closes (now it's the annotated version, if you drew anything)
-if command -v wl-copy >/dev/null 2>&1; then
+# 6. Copy again only if Swappy rewrote $file (it may hold drawings now); after
+#    its own Copy, the clipboard already has the edited image.
+if [ "$(stat -c %Y.%s "$file")" != "$before" ] && command -v wl-copy >/dev/null 2>&1; then
   wl-copy --type image/png < "$file"
 fi
