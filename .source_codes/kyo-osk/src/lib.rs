@@ -2,3 +2,4 @@
 //! Pure logic lives here (tested); `main.rs` and `wl.rs` wire it to Wayland.
 pub mod layout;
 pub mod gesture;
+pub mod visibility;
