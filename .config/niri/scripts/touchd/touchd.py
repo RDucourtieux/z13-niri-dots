@@ -9,7 +9,9 @@ Grabs the real touchscreen so that apps only see what touchlogic.Engine forwards
   * a 1-finger press and hold becomes a right click, sent by a virtual absolute
     pointer;
   * touches on the on-screen keyboard (kyo-osk) go through at once, with no hold,
-    no long press and no edge action, so keys light up and repeat as expected.
+    no long press and no edge action, so keys light up and repeat as expected;
+  * one-finger taps elsewhere are reported to kyo-osk (`tap` on its socket), which
+    opens only for a text field a tap focused, not for an app's autofocus.
 If touchd dies the grab goes away with it and the touchscreen works directly again.
 Started (and restarted) by ../gestures.sh. Needs python-evdev, read access to the
 touchscreen (udev rule 70-z13-touchscreen) and write access to /dev/uinput.
@@ -18,6 +20,7 @@ import json
 import os
 import select
 import signal
+import socket
 import subprocess
 import sys
 import threading
@@ -176,6 +179,17 @@ class Out:
         band = T.kyo_osk_band(RUNTIME, o["height"]) if o else None
         return band is not None and band[0] <= fy < band[1]
 
+    def tap(self):
+        """Tells kyo-osk a finger tapped outside it: it opens only for a text field
+        a tap focused, not for one an app focused by itself."""
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+                s.settimeout(0.05)
+                s.connect(os.path.join(RUNTIME, "kyo-osk.sock"))
+                s.sendall(b"tap\n")
+        except OSError:
+            pass   # no keyboard running
+
     def right_click(self, fx, fy):
         gx, gy = to_global(self.tr.outputs, fx, fy)
         print(f"touchd: right click at {fx:.3f},{fy:.3f} of {OUTPUT} ({self.tr.value}) "
@@ -209,6 +223,11 @@ def main():
     dev.grab()
     print(f"touchd: {dev.name} grabbed", flush=True)
 
+    # kyo-osk waits for our taps only while this names a live touchd
+    pid_file = os.path.join(RUNTIME, "touchd.pid")
+    with open(pid_file, "w") as f:
+        f.write(str(os.getpid()))
+
     frame = []
     try:
         while True:
@@ -228,6 +247,12 @@ def main():
                     engine.frame(now, frame)
                     frame = []
     finally:
+        try:
+            with open(pid_file) as f:
+                if f.read().strip() == str(os.getpid()):
+                    os.remove(pid_file)
+        except OSError:
+            pass
         try:
             dev.ungrab()
         except OSError:

@@ -8,8 +8,10 @@ pub const VISIBLE_FILE: &str = "osk-visible";
 pub const HEIGHT_FILE: &str = "kyo-osk-height";
 /// Our pid while running: touchd trusts the height file only if it is alive.
 pub const PID_FILE: &str = "kyo-osk.pid";
+/// touchd's pid while running: it reports one-finger taps with `tap`.
+pub const TOUCHD_PID_FILE: &str = "touchd.pid";
 
-/// One command line: `show`, `hide`, `toggle`, `tablet on`, `tablet off`.
+/// One command line: `show`, `hide`, `toggle`, `tablet on`, `tablet off`, `tap`.
 pub fn parse(line: &str) -> Option<Event> {
     let words: Vec<&str> = line.split_whitespace().collect();
     match words.as_slice() {
@@ -18,6 +20,7 @@ pub fn parse(line: &str) -> Option<Event> {
         ["toggle"] => Some(Event::Toggle),
         ["tablet", "on"] => Some(Event::Tablet(true)),
         ["tablet", "off"] => Some(Event::Tablet(false)),
+        ["tap"] => Some(Event::Tap),
         _ => None,
     }
 }
@@ -33,6 +36,15 @@ pub fn write_state(dir: &Path, visible: bool, height: u32) {
     };
     put(VISIBLE_FILE, if visible { "on" } else { "off" });
     put(HEIGHT_FILE, &if visible { height } else { 0 }.to_string());
+}
+
+/// Whether a live touchd reports taps (its pid file names a running touchd.py).
+pub fn taps_reported(dir: &Path) -> bool {
+    let Some(pid) = std::fs::read_to_string(dir.join(TOUCHD_PID_FILE)).ok().and_then(|p| p.trim().parse::<u32>().ok()) else {
+        return false;
+    };
+    std::fs::read(format!("/proc/{pid}/cmdline"))
+        .is_ok_and(|c| c.split(|b| *b == 0).any(|arg| arg.ends_with(b"touchd.py")))
 }
 
 /// `$XDG_RUNTIME_DIR`, or `/tmp` when unset.
@@ -51,6 +63,7 @@ mod tests {
         assert_eq!(parse("toggle\n"), Some(Event::Toggle));
         assert_eq!(parse(" show "), Some(Event::Show));
         assert_eq!(parse("hide"), Some(Event::Hide));
+        assert_eq!(parse("tap\n"), Some(Event::Tap));
         assert_eq!(parse("nope"), None);
         assert_eq!(parse("tablet"), None);
         assert_eq!(parse(""), None);
@@ -65,6 +78,23 @@ mod tests {
         assert_eq!((read(VISIBLE_FILE), read(HEIGHT_FILE)), ("on".into(), "355".into()));
         write_state(&d, false, 355);
         assert_eq!((read(VISIBLE_FILE), read(HEIGHT_FILE)), ("off".into(), "0".into()));
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn taps_are_reported_only_by_a_live_touchd() {
+        use std::os::unix::process::CommandExt;
+        let d = std::env::temp_dir().join(format!("kyo-osk-taps-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        assert!(!taps_reported(&d), "no pid file");
+        std::fs::write(d.join(TOUCHD_PID_FILE), std::process::id().to_string()).unwrap();
+        assert!(!taps_reported(&d), "a pid that is not touchd");
+        let mut child = std::process::Command::new("sleep").arg0("touchd.py").arg("5").spawn().unwrap();
+        std::fs::write(d.join(TOUCHD_PID_FILE), child.id().to_string()).unwrap();
+        assert!(taps_reported(&d));
+        child.kill().unwrap();
+        child.wait().unwrap();
+        assert!(!taps_reported(&d), "a dead touchd");
         std::fs::remove_dir_all(&d).unwrap();
     }
 }

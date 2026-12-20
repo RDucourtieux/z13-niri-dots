@@ -40,6 +40,7 @@ def frame(*parts, touch=None):
 class Out:
     def __init__(self):
         self.ts, self.tp, self.actions = [], [], []
+        self.taps = 0
 
     def touchscreen(self, events):
         self.ts.extend(events)
@@ -52,6 +53,9 @@ class Out:
 
     def on_keyboard(self, fx, fy):
         return self.keyboard_from is not None and fy >= self.keyboard_from
+
+    def tap(self):
+        self.taps += 1
 
     def right_click(self, fx, fy):
         self.clicks.append((round(fx, 3), round(fy, 3)))
@@ -75,6 +79,45 @@ def follow(view_width_mm):
 
 def tracking_ids(events):
     return [v for (t, c, v) in events if t == T.EV_ABS and c == T.ABS_MT_TRACKING_ID]
+
+
+class Taps(unittest.TestCase):
+    """One-finger taps outside the keyboard are reported: kyo-osk opens only for
+    a text field that a tap focused, not for one an app focused by itself."""
+
+    def test_tap_is_reported_at_the_lift(self):
+        e, out = engine()
+        e.frame(0.00, frame(down(0, 5, 100, 100), touch=1))
+        self.assertEqual(out.taps, 0)
+        e.frame(0.08, frame(up(0), touch=0))
+        self.assertEqual(out.taps, 1)
+
+    def test_drag_is_not_a_tap(self):
+        e, out = engine()
+        e.frame(0.00, frame(down(0, 5, 100, 100), touch=1))
+        e.frame(0.05, frame(move(0, 120, 100)))
+        e.frame(0.10, frame(up(0), touch=0))
+        self.assertEqual(out.taps, 0)
+
+    def test_long_press_is_not_a_tap(self):
+        e, out = engine()
+        e.frame(0.00, frame(down(0, 5, 100, 100), touch=1))
+        e.tick(T.LONG + 0.01)
+        e.frame(T.LONG + 0.1, frame(up(0), touch=0))
+        self.assertEqual(out.taps, 0)
+
+    def test_two_finger_tap_is_not_a_tap(self):
+        e, out = engine()
+        e.frame(0.00, frame(down(0, 5, 100, 100), down(1, 6, 130, 100), touch=1))
+        e.frame(0.05, frame(up(0), up(1), touch=0))
+        self.assertEqual(out.taps, 0)
+
+    def test_tap_on_the_keyboard_is_not_reported(self):
+        e, out = engine()
+        out.keyboard_from = 0.6
+        e.frame(0.00, frame(down(0, 5, 100, 160), touch=1))
+        e.frame(0.05, frame(up(0), touch=0))
+        self.assertEqual(out.taps, 0)
 
 
 class Forwarding(unittest.TestCase):

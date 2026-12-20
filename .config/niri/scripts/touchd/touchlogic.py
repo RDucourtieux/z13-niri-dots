@@ -92,7 +92,8 @@ def to_view(dx, dy, transform):
 class Engine:
     def __init__(self, out, size, res, transform=lambda: "Normal"):
         """out: touchscreen(events), touchpad(fingers mm | []), action(edge),
-        on_keyboard(fx, fy) -> bool, right_click(fx, fy) (fx, fy: 0..1 of the rotated screen)
+        on_keyboard(fx, fy) -> bool, right_click(fx, fy) (fx, fy: 0..1 of the rotated screen),
+        tap() (a one-finger tap outside the keyboard just reached the apps)
         size: raw (max_x, max_y); res: raw units per mm (x, y); transform(): niri transform."""
         self.out, self.res, self.transform = out, res, transform
         self.panel = (size[0] / res[0], size[1] / res[1])  # mm
@@ -183,6 +184,8 @@ class Engine:
                 self.buf.append(events)
                 if n == 0:
                     self._flush()
+                    if self.sess_max == 1:         # still and short: a tap
+                        self.out.tap()
                     self._session_end()
                 elif self.sess_max >= 2:           # pinch / 2-finger scroll: usual short hold
                     self.until = min(self.until, self.t0 + HOLD)

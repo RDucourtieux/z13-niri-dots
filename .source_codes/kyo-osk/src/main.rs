@@ -257,8 +257,25 @@ impl Kbd {
     }
 
     fn event(&mut self, e: Event, app: &mut App) {
+        if matches!(e, Event::Activate | Event::Tap) {
+            self.vis.set_taps(ipc::taps_reported(&self.runtime));
+        }
         let before = self.vis.visible();
-        self.vis.handle(e);
+        self.vis.handle(e, now_ms() as u64);
+        self.follow_visibility(before, app);
+    }
+
+    /// Fires a tap's delayed show when it is due.
+    fn tick_visibility(&mut self, app: &mut App) {
+        if self.vis.deadline().is_some_and(|d| now_ms() as u64 >= d) {
+            let before = self.vis.visible();
+            self.vis.tick(now_ms() as u64);
+            self.follow_visibility(before, app);
+        }
+    }
+
+    /// Slides in or out when visibility changed from `before`.
+    fn follow_visibility(&mut self, before: bool, app: &mut App) {
         let after = self.vis.visible();
         if before == after {
             return;
@@ -415,7 +432,8 @@ fn run(tablet: bool) -> anyhow::Result<()> {
         let timeout = if kbd.slide.is_some() {
             FRAME
         } else {
-            let due = kbd.gestures.next_deadline().map(|d| Duration::from_millis(d.saturating_sub(now_ms()) as u64));
+            let next = [kbd.gestures.next_deadline().map(|d| d as u64), kbd.vis.deadline()].into_iter().flatten().min();
+            let due = next.map(|d| Duration::from_millis(d.saturating_sub(now_ms() as u64)));
             due.map_or(PALETTE_POLL, |d| d.min(PALETTE_POLL))
         };
         event_loop.dispatch(Some(timeout), &mut app)?;
@@ -427,6 +445,7 @@ fn run(tablet: bool) -> anyhow::Result<()> {
             let out = kbd.gestures.tick(now_ms(), &kbd.layout);
             kbd.apply(out, &mut app);
         }
+        kbd.tick_visibility(&mut app);
         kbd.step_slide(&mut app);
         kbd.check_files(&mut app);
         kbd.draw(&mut app);
