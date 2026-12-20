@@ -9,7 +9,7 @@ Grabs the real touchscreen so that apps only see what touchlogic.Engine forwards
   * a 3-finger tap opens the shell's window menu there (bars/WindowMenu.qml), for
     the focused window;
   * a 1-finger press and hold becomes a right click, sent by a virtual absolute
-    pointer;
+    pointer; the left edge swipe clicks that pointer's "back" button (BTN_SIDE);
   * touches on the on-screen keyboard (kyo-osk) go through at once, with no hold,
     no long press and no edge action, so keys light up and repeat as expected;
   * one-finger taps elsewhere are reported to kyo-osk (`tap` on its socket), which
@@ -42,7 +42,7 @@ ACTIONS = {
     "bottom": [HOME + "/.config/niri/scripts/osk.sh"],      # on-screen keyboard
     "right": ["qs", "ipc", "call", "shell", "hub"],
     "top": ["qs", "ipc", "call", "shell", "z13"],
-    "left": ["qs", "ipc", "call", "shell", "drawer"],
+    "left": "back",   # mouse "back" button (BTN_SIDE) where the finger lifted, see Out.action
 }
 PAD_RES = 12  # virtual touchpad units per mm
 RUNTIME = os.environ.get("XDG_RUNTIME_DIR", "/tmp")   # kyo-osk and taskbar state files
@@ -128,25 +128,36 @@ class Pad:
 
 
 class Pointer:
-    """Virtual absolute pointer, only used to right click. niri spreads absolute pointers
-    over the bounding box of all outputs (input/mod.rs, on_pointer_motion_absolute)."""
+    """Virtual absolute pointer, used to right click and to click "back". niri spreads
+    absolute pointers over the bounding box of all outputs (input/mod.rs,
+    on_pointer_motion_absolute)."""
 
     def __init__(self, name="touchd pointer"):
         ax = AbsInfo(0, 0, POINTER_MAX, 0, 0, 0)
-        caps = {E.EV_KEY: [E.BTN_LEFT, E.BTN_RIGHT, E.BTN_MIDDLE], E.EV_ABS: [(E.ABS_X, ax), (E.ABS_Y, ax)]}
+        caps = {E.EV_KEY: [E.BTN_LEFT, E.BTN_RIGHT, E.BTN_MIDDLE, E.BTN_SIDE],
+                E.EV_ABS: [(E.ABS_X, ax), (E.ABS_Y, ax)]}
         self.ui = UInput(caps, name=name)
 
     def right_click(self, x, y):
         """x, y: 0..1 across niri's global bounding box."""
+        self.click(E.BTN_RIGHT, x, y)
+
+    def back(self, x, y):
+        """The mouse "back" button: browsers, file managers, Steam... Unlike Alt+Left
+        sent with wtype, it also works in X11 apps (xwayland-satellite) and goes to
+        the window under the pointer."""
+        self.click(E.BTN_SIDE, x, y)
+
+    def click(self, button, x, y):
         w = self.ui.write
         w(E.EV_ABS, E.ABS_X, round(min(1, max(0, x)) * POINTER_MAX))
         w(E.EV_ABS, E.ABS_Y, round(min(1, max(0, y)) * POINTER_MAX))
         self.ui.syn()
         time.sleep(0.02)   # let the client get the pointer enter first
-        w(E.EV_KEY, E.BTN_RIGHT, 1)
+        w(E.EV_KEY, button, 1)
         self.ui.syn()
         time.sleep(0.02)
-        w(E.EV_KEY, E.BTN_RIGHT, 0)
+        w(E.EV_KEY, button, 0)
         self.ui.syn()
 
 
@@ -198,9 +209,11 @@ class Out:
               f"-> {gx:.3f},{gy:.3f} of all outputs", flush=True)
         self.pointer.right_click(gx, gy)
 
-    def action(self, edge):
+    def action(self, edge, fx, fy):
         cmd = ACTIONS.get(edge)
-        if cmd:
+        if cmd == "back":
+            self.pointer.back(*to_global(self.tr.outputs, fx, fy))
+        elif cmd:
             spawn(cmd)
 
     def tap3(self, fx, fy):

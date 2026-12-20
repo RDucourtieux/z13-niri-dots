@@ -48,8 +48,9 @@ class Out:
     def touchpad(self, fingers):
         self.tp.append(fingers)
 
-    def action(self, name):
+    def action(self, name, fx, fy):
         self.actions.append(name)
+        self.ends.append((round(fx, 3), round(fy, 3)))
 
     def on_keyboard(self, fx, fy):
         return self.keyboard_from is not None and fy >= self.keyboard_from
@@ -65,12 +66,13 @@ class Out:
 
     clicks = None
     menus = None
+    ends = None               # where the finger lifted, for each edge action
     keyboard_from = None      # fraction of the screen height where the keyboard starts
 
 
 def engine(transform="Normal"):
     out = Out()
-    out.clicks, out.menus = [], []
+    out.clicks, out.menus, out.ends = [], [], []
     return T.Engine(out, size=SIZE, res=RES, transform=lambda: transform), out
 
 
@@ -413,6 +415,13 @@ class EdgeSwipes(unittest.TestCase):
             e, out = engine()
             self.swipe(e, *start, *end)
             self.assertEqual(out.actions, [name], name)
+
+    def test_edge_action_says_where_the_finger_lifted(self):
+        # the left edge clicks "back" there, in the window under the finger
+        e, out = engine()
+        self.swipe(e, 1, 90, 40, 91)
+        self.assertEqual(out.actions, ["left"])
+        self.assertEqual(out.ends, [(round(40 * RES[0] / SIZE[0], 3), round(91 * RES[1] / SIZE[1], 3))])  # mm / panel mm
 
     def test_no_edge_action_from_keyboard(self):
         e, out = engine()

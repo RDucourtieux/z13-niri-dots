@@ -15,8 +15,8 @@ through Engine.frame():
                    follows the fingers). A lift or extra finger ends the gesture.
   * 3 fingers down and lifted within TAP3 without moving START_MM -> out.tap3(fx, fy)
                    at their centre (touchd opens the window menu there).
-  * 1-finger swipe from a screen edge -> action "bottom" / "right" / "top" / "left"
-                   (still forwarded to the app, like lisgd did).
+  * 1-finger swipe from a screen edge -> action "bottom" / "right" / "top" / "left",
+                   with where the finger lifted (still forwarded to the app, like lisgd did).
 Positions handed to out.touchpad() are in mm, in screen (rotated) orientation.
 """
 
@@ -94,7 +94,8 @@ def to_view(dx, dy, transform):
 
 class Engine:
     def __init__(self, out, size, res, transform=lambda: "Normal"):
-        """out: touchscreen(events), touchpad(fingers mm | []), action(edge),
+        """out: touchscreen(events), touchpad(fingers mm | []), action(edge, fx, fy) (fx, fy:
+        where the finger lifted),
         on_keyboard(fx, fy) -> bool, right_click(fx, fy) (fx, fy: 0..1 of the rotated screen),
         tap() (a one-finger tap outside the keyboard just reached the apps),
         tap3(fx, fy) (a 3-finger tap, at the fingers' centre)
@@ -261,7 +262,7 @@ class Engine:
         if not kbd and self.sess_max == 1 and self.sess_start and self.last1:
             edge = self._edge(self.sess_start, self.last1)
             if edge:
-                self.out.action(edge)
+                self.out.action(edge, *self._frac(self.last1))
         self.sess_max, self.sess_start, self.last1 = 0, None, None
 
     def _edge(self, start, end):
