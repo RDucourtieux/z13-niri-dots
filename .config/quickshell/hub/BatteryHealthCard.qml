@@ -72,6 +72,39 @@ Lib.Card {
         parse: function(o) { return Number(String(o).trim()) || 0 }
     }
 
+    // hwmon indices move between boots, so find the sensors by name
+    Lib.CommandPoll {
+        id: temps
+        running: root.active && root.visible
+        interval: 3000
+        command: ["sh", "-c", "for h in /sys/class/hwmon/hwmon*; do case $(cat $h/name) in k10temp) echo cpu $(cat $h/temp1_input);; amdgpu) echo gpu $(cat $h/temp1_input);; esac; done"]
+        parse: function(out) {
+            var r = { cpu: 0, gpu: 0 }
+            String(out).trim().split("\n").forEach(function(l) {
+                var p = l.split(" ")
+                if (p.length === 2) r[p[0]] = Math.round(Number(p[1]) / 1000) || 0
+            })
+            return r
+        }
+    }
+
+    Lib.CommandPoll {
+        id: disk
+        running: root.active && root.visible
+        interval: 60000
+        command: ["df", "-B1", "--output=used,size", "/"]
+        parse: function(out) {
+            var lines = String(out).trim().split("\n")
+            var p = lines[lines.length - 1].trim().split(/\s+/)
+            var used = Number(p[0]) || 0, size = Number(p[1]) || 0
+            return { used: used, size: size, percent: size > 0 ? Math.round(used * 100 / size) : 0 }
+        }
+    }
+
+    readonly property int cpuTemp: temps.value ? temps.value.cpu : 0
+    readonly property int gpuTemp: temps.value ? temps.value.gpu : 0
+    readonly property int diskPercent: disk.value ? disk.value.percent : 0
+
     // upower has no cycle count property, read it once per open
     property int cycles: 0
     Process {
@@ -115,6 +148,56 @@ Lib.Card {
         if (percentage > 75) return root.theme.accentRed
         if (percentage > 50) return root.theme.isDarkMode ? "#e3be5c" : "#d4a017"
         return root.textPrimary
+    }
+
+    // Temperatures on the same scale as the usage colours: warm at 70 °C, hot at 85 °C
+    function tempLevel(t) { return t >= 85 ? 80 : (t >= 70 ? 60 : 0) }
+
+    function formatBytes(b) {
+        var gb = b / 1e9
+        return gb >= 1000 ? (gb / 1000).toFixed(1) + " TB" : Math.round(gb) + " GB"
+    }
+
+    component TempTile: Rectangle {
+        id: tile
+        property int temp: 0
+        property string icon: ""
+        property string label: ""
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        radius: 9
+        color: getStatusColor(tempLevel(temp))
+        Behavior on color { ColorAnimation { duration: 300 } }
+
+        RowLayout {
+            anchors.centerIn: parent
+            spacing: 8
+
+            Text {
+                text: tile.icon
+                font.family: root.theme.iconFont
+                font.pixelSize: 22
+                color: getStatusIconColor(tempLevel(tile.temp))
+            }
+
+            ColumnLayout {
+                spacing: 0
+                Text {
+                    text: tile.temp > 0 ? tile.temp + "°C" : "—"
+                    font.family: root.theme.textFont
+                    font.pixelSize: 14
+                    font.weight: Font.Bold
+                    color: root.textPrimary
+                }
+                Text {
+                    text: tile.label
+                    font.family: root.theme.textFont
+                    font.pixelSize: 10
+                    color: root.textSecondary
+                    opacity: 0.9
+                }
+            }
+        }
     }
 
     // UI LAYOUT
@@ -332,7 +415,79 @@ Lib.Card {
                         opacity: 0.9
                         Layout.topMargin: 6
                     }
-                    
+
+                }
+            }
+        }
+
+        // ROW 3: temperatures + storage
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 64
+            spacing: 12
+
+            RowLayout {
+                Layout.fillHeight: true
+                Layout.preferredWidth: 1
+                Layout.fillWidth: true
+                spacing: 10
+
+                TempTile { temp: root.cpuTemp; icon: "󰔏"; label: "CPU" }
+                TempTile { temp: root.gpuTemp; icon: "󰢮"; label: "GPU" }
+            }
+
+            // Storage
+            Rectangle {
+                Layout.fillHeight: true
+                Layout.preferredWidth: 1.2
+                Layout.fillWidth: true
+                color: root.bgItem
+                radius: 8
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 14
+                    anchors.rightMargin: 14
+                    anchors.topMargin: 10
+                    anchors.bottomMargin: 12
+                    spacing: 0
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+                        Text {
+                            text: "󰋊"
+                            color: getStatusIconColor(root.diskPercent)
+                            font.family: root.theme.iconFont
+                            font.pixelSize: 14
+                        }
+                        Text {
+                            text: "Storage"
+                            color: root.textSecondary
+                            font.pixelSize: 12
+                            font.weight: Font.Bold
+                            font.family: root.theme.textFont
+                        }
+                        Item { Layout.fillWidth: true }
+                        Text {
+                            text: disk.value ? formatBytes(disk.value.used) + " / " + formatBytes(disk.value.size) : "—"
+                            color: root.textSecondary
+                            font.pixelSize: 11
+                            font.family: root.theme.textFont
+                        }
+                    }
+
+                    Item { Layout.fillHeight: true }
+
+                    Rectangle {
+                        Layout.fillWidth: true; height: 6; radius: 1; color: Qt.rgba(1,1,1,0.08)
+                        Rectangle {
+                            height: parent.height; radius: 3
+                            color: root.diskPercent > 75 ? getStatusIconColor(root.diskPercent) : root.healthColor
+                            width: Math.max(3, parent.width * (root.diskPercent / 100))
+                            Behavior on width { NumberAnimation { duration: 250 } }
+                        }
+                    }
                 }
             }
         }
