@@ -1,6 +1,7 @@
 // On-screen keyboard for the lock screen. The session lock hides every other
 // surface (kyo-osk included), so in tablet mode the password is typed here.
 // US layout, like the "kyo" xkb layout: letters, two symbol pages (one with accents).
+// Looks like kyo-osk (.source_codes/kyo-osk/src/render.rs): same colours, radii, font.
 
 import QtQuick
 
@@ -16,14 +17,14 @@ Rectangle {
     property int shift: 0         // 0 off, 1 next letter, 2 caps lock
 
     readonly property int keyH: 54
-    readonly property int gap: 7
+    readonly property int gap: 6
     readonly property real unit: (width - 24 - gap * 9) / 10
 
     implicitHeight: 4 * keyH + 3 * gap + 28
-    radius: 14
-    color: Qt.rgba(0.03, 0.04, 0.045, 0.92)
-    border.width: 1
-    border.color: root.hairline
+    radius: 16
+    color: root.alpha(root.surface, 0.92)
+
+    readonly property color keyColor: root.cfg("item", "#2d353b")
 
     // Rows: a key is "x" (types x) or "@name:width" (special key, width in key units)
     readonly property var pages: ({
@@ -102,23 +103,20 @@ Rectangle {
                         required property string modelData
                         readonly property bool special: modelData.startsWith("@") && modelData.length > 1
                         readonly property real span: special ? Number(modelData.split(":")[1]) : 1
-                        readonly property bool active: (modelData === "@shift:1.5" && kbd.shift > 0)
-                                                    || modelData.startsWith("@enter")
+                        // latched Shift / caps lock lights up like a pressed key
+                        readonly property bool lit: tap.pressed || (modelData === "@shift:1.5" && kbd.shift > 0)
 
                         width: kbd.unit * span + kbd.gap * (span - 1)
                         height: kbd.keyH
-                        radius: 8
-                        color: tap.pressed ? root.accent
-                             : active ? root.alpha(root.accent, 0.45)
-                             : special ? Qt.rgba(1, 1, 1, 0.05) : Qt.rgba(1, 1, 1, 0.09)
-                        border.width: 1
-                        border.color: root.hairline
+                        radius: 10
+                        color: lit ? root.accent : kbd.keyColor
 
                         Text {
                             anchors.centerIn: parent
                             text: kbd.label(key.modelData)
-                            color: root.colInk
-                            font.family: key.special ? root.fontSerif : root.fontMono
+                            color: key.lit ? root.onAccent : key.special ? root.colInkSoft : root.colInk
+                            font.family: root.fontSerif
+                            font.weight: Font.Medium
                             font.pixelSize: key.special ? 18 : 22
                         }
 
