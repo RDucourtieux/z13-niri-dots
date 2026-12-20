@@ -168,3 +168,25 @@ function windowWidthArgs(fraction, id, floating) {
     return ["sh", "-c", "niri msg action focus-window --id " + id +
         " && niri msg action " + act + " " + Math.round(fraction * 100) + "%"]
 }
+
+// Workspace row of the window menu: the workspaces of the window's output, by idx.
+// ref is what move-window-to-workspace is given: the name if any, else the idx.
+function workspaceTargets(state, windowId) {
+    const win = state.windows[windowId]
+    const home = win && state.workspaces[win.workspace_id]
+    if (!home) return []
+    const out = []
+    for (const id in state.workspaces) {
+        const w = state.workspaces[id]
+        if (w.output !== home.output) continue
+        out.push({ idx: w.idx, ref: w.name ? String(w.name) : String(w.idx), current: w.id === home.id })
+    }
+    return out.sort((a, b) => a.idx - b.idx)
+}
+
+// Sends one window to a workspace; the focus stays where it is (like Mod+Shift+N)
+function moveToWorkspaceArgs(windowId, ref) {
+    if (!/^[0-9]+$/.test(String(windowId)) || !ref) return null
+    return ["niri", "msg", "action", "move-window-to-workspace",
+        "--window-id", String(windowId), "--focus", "false", String(ref)]
+}
