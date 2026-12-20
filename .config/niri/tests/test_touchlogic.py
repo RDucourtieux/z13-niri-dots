@@ -60,13 +60,17 @@ class Out:
     def right_click(self, fx, fy):
         self.clicks.append((round(fx, 3), round(fy, 3)))
 
+    def tap3(self, fx, fy):
+        self.menus.append((round(fx, 3), round(fy, 3)))
+
     clicks = None
+    menus = None
     keyboard_from = None      # fraction of the screen height where the keyboard starts
 
 
 def engine(transform="Normal"):
     out = Out()
-    out.clicks = []
+    out.clicks, out.menus = [], []
     return T.Engine(out, size=SIZE, res=RES, transform=lambda: transform), out
 
 
@@ -79,6 +83,51 @@ def follow(view_width_mm):
 
 def tracking_ids(events):
     return [v for (t, c, v) in events if t == T.EV_ABS and c == T.ABS_MT_TRACKING_ID]
+
+
+class ThreeFingerTap(unittest.TestCase):
+    """3 fingers down and up again, without moving: opens the window menu at their centre."""
+
+    def three_down(self, e, t=0.0):
+        e.frame(t, frame(down(0, 1, 100, 80), down(1, 2, 120, 80), down(2, 3, 140, 80), touch=1))
+
+    def test_three_finger_tap_opens_menu(self):
+        e, out = engine()
+        self.three_down(e)
+        e.frame(0.10, frame(up(0)))
+        e.frame(0.12, frame(up(1)))
+        e.frame(0.15, frame(up(2), touch=0))
+        self.assertEqual(out.menus, [(round(120 / 284, 3), round(80 / (2064 / 11), 3))])
+        self.assertEqual(out.tp, [])
+        self.assertEqual(out.ts, [])
+
+    def test_three_finger_tap_too_slow(self):
+        e, out = engine()
+        self.three_down(e)
+        e.frame(0.30, frame(up(0)))
+        e.frame(0.50, frame(up(1), up(2), touch=0))
+        self.assertEqual(out.menus, [])
+
+    def test_three_finger_swipe_is_not_a_tap(self):
+        e, out = engine()
+        self.three_down(e)
+        e.frame(0.05, frame(move(0, 100, 100), move(1, 120, 100), move(2, 140, 100)))
+        e.frame(0.10, frame(up(0), up(1), up(2), touch=0))
+        self.assertEqual(out.menus, [])
+        self.assertTrue(out.tp)
+
+    def test_four_finger_tap_ignored(self):
+        e, out = engine()
+        e.frame(0.0, frame(down(0, 1, 100, 80), down(1, 2, 120, 80), down(2, 3, 140, 80),
+                           down(3, 4, 160, 80), touch=1))
+        e.frame(0.10, frame(up(0), up(1), up(2), up(3), touch=0))
+        self.assertEqual(out.menus, [])
+
+    def test_menu_needs_every_finger_up(self):
+        e, out = engine()
+        self.three_down(e)
+        e.frame(0.10, frame(up(0)))
+        self.assertEqual(out.menus, [])
 
 
 class Taps(unittest.TestCase):
