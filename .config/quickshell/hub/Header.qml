@@ -95,7 +95,9 @@ Item {
                 spacing: 7
 
                 // Screenshot, for tablet mode: closes the hub, then shoots the screen
-                // (Config.SNAP_CMD waits for the hub to be gone). Long press picks an area.
+                // (Config.SNAP_CMD waits for the hub to be gone). Long press or right
+                // click picks an area: touchd turns a finger's long press into a right
+                // click, so the touch never reaches onLongPressed.
                 // margin: a 44px touch target around the 30px button
                 Rectangle {
                     id: snapBtn
@@ -119,7 +121,9 @@ Item {
                     TapHandler {
                         id: snapTap
                         margin: 7
-                        onTapped: root.snap(Config.SNAP_CMD)
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        onTapped: (eventPoint, button) => root.snap(button === Qt.RightButton
+                                                                    ? Config.SNAP_AREA_CMD : Config.SNAP_CMD)
                         onLongPressed: root.snap(Config.SNAP_AREA_CMD)
                     }
                 }
