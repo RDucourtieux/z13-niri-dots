@@ -19,6 +19,8 @@ ShellRoot {
     // Global shortcuts: niri binds call `qs ipc call shell <fn>` and the screen
     // that niri reports as focused handles it (replaces Hyprland GlobalShortcut).
     signal shortcut(string name)
+    // 3-finger tap (touchd): window menu for the focused window, at fx, fy (0..1) of `output`
+    signal windowMenuAt(string output, real fx, real fy)
 
     IpcHandler {
         target: "shell"
@@ -26,6 +28,9 @@ ShellRoot {
         function drawer(): void { shellRoot.shortcut("drawerToggle") }
         function z13(): void { shellRoot.shortcut("surfaceToggle") }
         function calendar(): void { shellRoot.shortcut("calendarToggle") }
+        function windowMenu(output: string, fx: string, fy: string): void {
+            shellRoot.windowMenuAt(output, parseFloat(fx), parseFloat(fy))
+        }
     }
 
     // Touching the singleton starts the clipboard watchers at launch
@@ -79,6 +84,7 @@ ShellRoot {
                     onLauncherClicked: isDockMode ? appDrawer.toggle() : wideDrawer.toggle()
                     onRequestHubToggle: v.toggleHub()
                     onRequestSurfaceToggle: v.toggleSurface()
+                    onRequestWindowMenu: (id, x, y) => windowMenu.openFor(id, x, y)
                 }
             }
 
@@ -117,6 +123,19 @@ ShellRoot {
             }
 
             function toggleSurface() { surfaceWindow.toggle() }
+
+            // Window menu: from the taskbar's app icons, or a 3-finger tap
+            Bars.WindowMenu {
+                id: windowMenu
+                screen: v.modelData
+            }
+            Connections {
+                target: shellRoot
+                function onWindowMenuAt(output, fx, fy) {
+                    if (v.modelData?.name !== output || isNaN(fx) || isNaN(fy)) return
+                    windowMenu.openFocused(fx * v.modelData.width, fy * v.modelData.height)
+                }
+            }
 
             // Google calendar overlay, from the dashboard's calendar cards
             CalendarApp.CalendarOverlay {
