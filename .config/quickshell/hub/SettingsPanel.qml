@@ -353,21 +353,22 @@ Item {
                 property bool split: false
                 property bool numberRow: false
                 property string size: "normal"
+                property bool sound: true
 
                 function load() {
                     var t = oskFile.text()
-                    var s = { split: false, number_row: false, size: "normal" }
+                    var s = { split: false, number_row: false, size: "normal", sound: true }
                     t.split("\n").forEach(function(line) {
                         var i = line.indexOf("=")
                         if (i < 0) return
                         var k = line.slice(0, i).trim(), v = line.slice(i + 1).trim()
-                        if (k === "split" || k === "number_row") s[k] = v === "true"
+                        if (k === "split" || k === "number_row" || k === "sound") s[k] = v === "true"
                         else if (k === "size" && ["small", "normal", "large"].indexOf(v) >= 0) s.size = v
                     })
-                    split = s.split; numberRow = s.number_row; size = s.size
+                    split = s.split; numberRow = s.number_row; size = s.size; sound = s.sound
                 }
                 function save() {
-                    oskFile.setText("split = " + split + "\nnumber_row = " + numberRow + "\nsize = " + size + "\n")
+                    oskFile.setText("split = " + split + "\nnumber_row = " + numberRow + "\nsize = " + size + "\nsound = " + sound + "\n")
                 }
 
                 FileView {
@@ -381,6 +382,8 @@ Item {
 
                 SToggle { label: "Split in landscape"; help: "Two halves, one per thumb, when the screen is in landscape. Off: one full-width keyboard."; checked: oskCard.split
                     onToggled: (v) => { oskCard.split = v; oskCard.save() } }
+                SToggle { label: "Key sound"; help: "A short, quiet click on every key press."; checked: oskCard.sound
+                    onToggled: (v) => { oskCard.sound = v; oskCard.save() } }
                 SToggle { label: "Number row"; help: "Digits above the letters, without going to the ?123 page."; checked: oskCard.numberRow
                     onToggled: (v) => { oskCard.numberRow = v; oskCard.save() } }
                 RowLayout {
