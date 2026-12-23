@@ -4,6 +4,9 @@ binds {
     Mod+Space        hotkey-overlay-title="App launcher" { spawn "qs" "ipc" "call" "shell" "drawer"; }
     Mod+CTRL+Return  hotkey-overlay-title="App launcher" { spawn "qs" "ipc" "call" "shell" "drawer"; }
     Mod+S            hotkey-overlay-title="Hub (quick settings)" { spawn "qs" "ipc" "call" "shell" "hub"; }
+    // Side button on the tablet: KEY_PROG3 from "Asus WMI hotkeys", not seen by keyd.
+    // Not the same key as Fn+Space below: keep both.
+    XF86Launch3      hotkey-overlay-title="Z13 panel (side button)" { spawn "qs" "ipc" "call" "shell" "z13"; }
     // ROG key (Fn+Space): KEY_PROG1, turned into F16 = XF86Launch7 by keyd (z13/etc/keyd/default.conf)
     XF86Launch7      hotkey-overlay-title="Z13 panel (ROG key)" { spawn "qs" "ipc" "call" "shell" "z13"; }
     Mod+Slash        hotkey-overlay-title="Z13 panel" { spawn "qs" "ipc" "call" "shell" "z13"; }
