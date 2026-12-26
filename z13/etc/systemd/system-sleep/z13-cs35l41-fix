@@ -5,10 +5,25 @@
 # then have PipeWire close and reopen the output so the amps power back on
 # without restarting any apps.
 #
+# systemd keeps the session (user.slice) frozen until the resume hooks are
+# done: calling pactl from here would wait on a frozen PipeWire and hang the
+# machine. So the hook only schedules the repair ("repair"), in a separate
+# service that starts once the sleep operation is over.
+#
 # Installed in /usr/lib/systemd/system-sleep/ (run by systemd with
 # "pre"/"post" as the first argument).
+# Log: journalctl -u z13-cs35l41-fix
 
-[ "$1" = "post" ] || exit 0
+if [ "$1" = "post" ]; then
+	systemd-run --no-block --collect --quiet --unit=z13-cs35l41-fix \
+		--property=Type=oneshot \
+		--property=TimeoutStartSec=60 \
+		--property="After=systemd-suspend.service systemd-hibernate.service systemd-hybrid-sleep.service systemd-suspend-then-hibernate.service" \
+		"$0" repair
+	exit 0
+fi
+
+[ "$1" = "repair" ] || exit 0
 
 sleep 2  # give resume errors time to reach the journal
 
@@ -23,12 +38,19 @@ sleep 2
 modprobe snd_hda_scodec_cs35l41_i2c || exit 1
 sleep 2
 
+# pactl in the user's session, 5 s at most.
+sink_suspend() {
+	runuser -u "$user" -- env XDG_RUNTIME_DIR="$dir" \
+		timeout -k 1 5 pactl suspend-sink @DEFAULT_SINK@ "$1" ||
+		echo "z13-cs35l41-fix: pactl suspend-sink $1 failed or got no answer ($user)"
+}
+
 # Close and reopen the default output of every running PipeWire session.
 for dir in /run/user/*; do
 	[ -S "$dir/pulse/native" ] || continue
 	user=$(stat -c %U "$dir")
-	runuser -u "$user" -- env XDG_RUNTIME_DIR="$dir" pactl suspend-sink @DEFAULT_SINK@ 1
+	sink_suspend 1
 	sleep 1
-	runuser -u "$user" -- env XDG_RUNTIME_DIR="$dir" pactl suspend-sink @DEFAULT_SINK@ 0
+	sink_suspend 0
 done
-echo "z13-cs35l41-fix: amps reloaded"
+echo "z13-cs35l41-fix: amp driver reloaded"
